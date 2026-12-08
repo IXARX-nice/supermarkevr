@@ -1,0 +1,59 @@
+# Déploie automatiquement le jeu sur GitHub Pages à chaque push sur main.
+#
+# Le jeu est 100 % statique (aucun backend) : on publie simplement les fichiers
+# du dépôt. GitHub Pages fournit alors une URL HTTPS, ce qui permet aussi
+# d'utiliser WebXR (la VR exige un contexte sécurisé).
+name: Déployer sur GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Autorisations minimales nécessaires à Actions/Pages.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Une seule publication à la fois.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Configurer Pages
+        uses: actions/configure-pages@v5
+        with:
+          # Active Pages automatiquement si ce n'est pas déjà fait.
+          enablement: true
+
+      - name: Préparer le site statique
+        run: |
+          rm -rf _site
+          mkdir -p _site
+          cp -R index.html style.css src vendor dist _site/
+          # Le build mono-fichier reste téléchargeable depuis /dist/.
+          test -f _site/index.html
+
+      - name: Empaqueter le site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publier sur GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
