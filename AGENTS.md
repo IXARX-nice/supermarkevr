@@ -4,7 +4,7 @@
 > contraintes à respecter et les pièges connus. Tiens-le à jour après chaque
 > changement important (fonctionnalité, déploiement, commande).
 
-Dernière mise à jour : 2026-12-08 — commit `722b5ea` (branche `main`, arbre propre).
+Dernière mise à jour : 2026-12-08 (branche `main`, arbre propre). Voir §12 pour l'historique.
 
 ---
 
@@ -245,4 +245,6 @@ console) :
 - `1d2864d` — version initiale, build portable PC.
 - `cf8720c` — physique Cannon-es, construction, prix libres, paiements, portique.
 - `2a7d98f` — workflow GitHub Pages + commandes ZQSD explicites.
-- `722b5ea` — relance du déploiement Pages (Pages activé) — **HEAD**.
+- `722b5ea` — relance du déploiement Pages (Pages activé).
+- `645512c` — ajout de ce fichier `AGENTS.md`.
+- (ce commit) — mise à jour de l'en-tête/convention (doc vivante).
