@@ -448,8 +448,12 @@ button.secondary:hover {
   font-size: 11px;
 }
 
-#vr.unavailable {
-  display: none;
+#vr.unsupported {
+  opacity: 0.5;
+}
+
+#vr.unsupported:hover {
+  opacity: 0.75;
 }
 
 @media (max-width: 640px) {
@@ -73063,19 +73067,37 @@ window.addEventListener('keydown', (e) => {
 // ---------------------------------------------------------------------------
 async function checkVRSupport() {
   if (!navigator.xr) {
-    vrBtn.classList.add('unavailable');
+    markVRUnsupported('WebXR non disponible dans ce navigateur.');
     return;
   }
   try {
     const supported = await navigator.xr.isSessionSupported('immersive-vr');
-    if (!supported) vrBtn.classList.add('unavailable');
+    if (supported) vrBtn.classList.remove('unsupported');
+    else markVRUnsupported('Aucun casque VR détecté.');
   } catch (e) {
-    vrBtn.classList.add('unavailable');
+    markVRUnsupported('Impossible de vérifier la VR.');
   }
 }
 
+function markVRUnsupported(reason) {
+  vrBtn.classList.add('unsupported');
+  vrBtn.title =
+    reason +
+    ' Connectez un casque (Rift S, Quest…) et un runtime OpenXR, puis rechargez la page.';
+}
+
+function showVRNote(text) {
+  note.textContent = text;
+  note.style.color = '#ff8a94';
+}
+
 async function enterVR() {
-  if (!navigator.xr) return;
+  if (!navigator.xr) {
+    showVRNote(
+      "WebXR n'est pas disponible ici. Ouvrez le jeu dans Chrome ou Edge récent, avec un casque connecté, en HTTPS ou sur localhost.",
+    );
+    return;
+  }
   // profite du geste utilisateur pour débloquer l'audio
   audio.init();
   try {
@@ -73088,9 +73110,10 @@ async function enterVR() {
     overlay.classList.add('hidden');
     pauseHint.classList.remove('show');
   } catch (err) {
-    console.error(err);
-    note.textContent = `Impossible de démarrer la VR : ${err.message || err}. Vérifiez que le casque est connecté et que la page est servie en HTTPS ou sur localhost.`;
-    note.style.color = '#ff8a94';
+    console.warn(err);
+    showVRNote(
+      `Impossible de démarrer la VR : ${err.message || err}. Vérifiez que le casque est connecté et que la page est servie en HTTPS ou sur localhost.`,
+    );
   }
 }
 

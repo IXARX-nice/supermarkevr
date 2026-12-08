@@ -440,8 +440,12 @@ button.secondary:hover {
   font-size: 11px;
 }
 
-#vr.unavailable {
-  display: none;
+#vr.unsupported {
+  opacity: 0.5;
+}
+
+#vr.unsupported:hover {
+  opacity: 0.75;
 }
 
 @media (max-width: 640px) {

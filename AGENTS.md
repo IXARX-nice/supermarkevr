@@ -228,7 +228,8 @@ console) :
 - Portique antivol à la sortie ; voleurs furtifs ; prime/échec.
 - Modèles clients améliorés ; anti-blocage.
 - **WebXR** : bouton « ENTRER EN VR » via `navigator.xr.requestSession`, bascule
-  PC↔VR sans crash (masqué si aucun casque détecté).
+  PC↔VR sans crash. Le bouton reste **toujours visible** : grisé + message
+  explicatif si aucun casque/runtime XR n'est détecté.
 - **GitHub Pages** : workflow opérationnel, site en ligne (200) et testé.
 
 À faire / pistes :
