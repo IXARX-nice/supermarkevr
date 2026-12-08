@@ -77,14 +77,21 @@ export const TUNING = {
   spawnMax: 11,
   maxCustomers: 9,
   thiefChance: 0.16,
-  thiefSpeed: 2.1,
+  thiefSpeed: 2.6,
   customerSpeed: 1.15,
   patience: 60, // secondes d'attente en caisse avant de partir
-  willingness: 1.4, // un client refuse au-delà de prixDeBase * willingness
+  priceFairness: 1.7, // plus haut = clients plus tolérants (50/50 à ×2)
+  scannerZ: -9.9, // ligne du portique antivol
+  scannerStun: 0.85, // le voleur est stoppé par l'alarme
+  buildStep: 0.5, // pas de la grille de construction
+  shelfRefund: 0.5,
   securityBonus: 12,
   scanRange: 0.95,
   punchRange: 1.25,
   stockRange: 1.8,
+  physicsStep: 1 / 60,
+  crateMass: 3.2,
+  playerForce: 6,
 };
 
 // --------------------------------------------------------------------------
@@ -124,12 +131,12 @@ export const SHELF = {
 };
 
 export const SHELF_SLOTS = [
-  { x: -5.4, z: -6.2 },
-  { x: 0.0, z: -6.2 },
-  { x: 5.4, z: -6.2 },
-  { x: -5.4, z: -0.2 },
-  { x: 0.0, z: -0.2 },
-  { x: 5.4, z: -0.2 },
+  { x: -5.4, z: -6.2, rot: 0 },
+  { x: 0.0, z: -6.2, rot: 0 },
+  { x: 5.4, z: -6.2, rot: 0 },
+  { x: -5.4, z: -0.2, rot: 0 },
+  { x: 0.0, z: -0.2, rot: 0 },
+  { x: 5.4, z: -0.2, rot: 0 },
 ];
 
 export const DELIVERY = { x: -6.6, z: -9.6 };

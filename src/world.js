@@ -156,6 +156,47 @@ export function buildWorld(scene) {
   scene.add(mat);
 
   // -------------------------------------------------------------------------
+  //  Portique antivol (juste avant la sortie)
+  // -------------------------------------------------------------------------
+  const gate = new THREE.Group();
+  const scannerZ = -10.15;
+  const postMat = new THREE.MeshStandardMaterial({ color: '#2b3442', roughness: 0.45, metalness: 0.35 });
+  for (const side of [-1, 1]) {
+    addBox(0.18, 2.25, 0.3, postMat, side * 1.62, 1.12, scannerZ, gate);
+    addBox(0.34, 0.08, 0.42, postMat, side * 1.62, 0.04, scannerZ, gate);
+    addBox(0.28, 0.28, 0.3, postMat, side * 1.62, 2.2, scannerZ, gate);
+  }
+  addBox(3.55, 0.16, 0.3, postMat, 0, 2.26, scannerZ, gate);
+  const gateLightMat = new THREE.MeshStandardMaterial({
+    color: '#39e6a0',
+    emissive: '#0f5c43',
+    emissiveIntensity: 1.1,
+    roughness: 0.35,
+  });
+  addBox(3.2, 0.07, 0.12, gateLightMat, 0, 2.16, scannerZ + 0.17, gate);
+
+  const scannerCanvas = makeCanvas(512, 128);
+  const sctx = scannerCanvas.getContext('2d');
+  sctx.fillStyle = '#0b1220';
+  sctx.fillRect(0, 0, 512, 128);
+  sctx.strokeStyle = '#39e6a0';
+  sctx.lineWidth = 8;
+  sctx.strokeRect(4, 4, 504, 120);
+  sctx.fillStyle = '#eaf1fb';
+  sctx.font = '900 58px Inter, system-ui, sans-serif';
+  sctx.textAlign = 'center';
+  sctx.textBaseline = 'middle';
+  sctx.fillText('ANTIVOL', 256, 66);
+  const signMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.15, 0.29),
+    new THREE.MeshBasicMaterial({ map: canvasTexture(scannerCanvas), toneMapped: false }),
+  );
+  signMesh.position.set(0, 2.48, scannerZ + 0.17);
+  gate.add(signMesh);
+  scene.add(gate);
+  refs.antitheft = { group: gate, lightMat: gateLightMat };
+
+  // -------------------------------------------------------------------------
   //  Extérieur
   // -------------------------------------------------------------------------
   const sidewalkMat = new THREE.MeshStandardMaterial({ color: '#b9b7ae', roughness: 0.95 });

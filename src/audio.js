@@ -107,6 +107,11 @@ export class AudioManager {
     this.tone({ freq: 720, dur: 0.05, type: 'square', gain: 0.07 });
   }
 
+  coin() {
+    this.tone({ freq: 1480, dur: 0.05, type: 'triangle', gain: 0.09 });
+    this.tone({ freq: 1960, dur: 0.08, type: 'triangle', gain: 0.07, when: 0.04 });
+  }
+
   scan() {
     this.tone({ freq: 1320, dur: 0.07, type: 'square', gain: 0.12 });
     this.tone({ freq: 1760, dur: 0.09, type: 'square', gain: 0.1, when: 0.07 });

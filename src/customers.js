@@ -73,8 +73,7 @@ export class CustomerManager {
   availableShelves(thief) {
     return this.game.shelves.filter((s) => {
       if (!s.owned || !s.product || s.stock <= 0) return false;
-      if (thief) return true;
-      return s.price <= s.product.price * TUNING.willingness;
+      return true;
     });
   }
 
@@ -96,12 +95,7 @@ export class CustomerManager {
     game.scene.add(customer.group);
     this.customers.push(customer);
 
-    if (thief) {
-      game.audio.alarm();
-      game.showToast('⚠ Un voleur est entré ! Attrapez-le.', '#ff8a94', 4000);
-    } else {
-      game.audio.ding();
-    }
+    game.audio.ding();
 
     const first = customer.targetShelves[0];
     const gap = gapFor(first.slot.x);
@@ -162,7 +156,7 @@ export class CustomerManager {
   }
 
   catchThief(customer) {
-    if (!customer.thief || customer.caught || customer.escaped) return false;
+    if (!customer.exposed || customer.caught || customer.escaped) return false;
     customer.caught = true;
     customer.hasItem = false;
     if (customer.alert) customer.alert.visible = false;
@@ -171,7 +165,22 @@ export class CustomerManager {
   }
 
   activeThieves() {
-    return this.customers.filter((c) => c.thief && !c.caught && !c.escaped).length;
+    return this.customers.filter((c) => c.exposed && !c.caught && !c.escaped).length;
+  }
+
+  scanExit(customer) {
+    if (customer.scannedAtExit) return;
+    customer.scannedAtExit = true;
+    const unpaid = customer.items.length > 0 && !customer.paid;
+    if (unpaid) {
+      customer.exposeThief();
+      customer.state = 'fleeing';
+      customer.stunTimer = TUNING.scannerStun;
+      customer.speed = TUNING.thiefSpeed;
+      this.game.onScannerAlarm(customer);
+    } else {
+      this.game.onScannerClear(customer);
+    }
   }
 }
 
@@ -203,12 +212,18 @@ export class Customer {
     this.hasItem = false;
     this.removeMe = false;
     this.lost = false;
-
-    if (thief) {
-      this.alert = makeAlertSprite();
-      this.alert.position.y = 2.0;
-      this.group.add(this.alert);
-    }
+    this.exposed = false;
+    this.paid = false;
+    this.scannedAtExit = false;
+    this.lastZ = this.group.position.z;
+    this.stunTimer = 0;
+    this.refusedCount = 0;
+    this.blinkCountdown = 1.5 + Math.random() * 3;
+    this.blinkAnim = 0;
+    this.stuckTime = 0;
+    this.stuckCount = 0;
+    this.lastMoveX = this.group.position.x;
+    this.lastMoveZ = this.group.position.z;
   }
 
   get position() {
@@ -224,7 +239,9 @@ export class Customer {
     const g = this.group;
     let moving = false;
 
-    if (this.path.length > 0) {
+    if (this.stunTimer > 0) {
+      this.stunTimer -= dt;
+    } else if (this.path.length > 0) {
       const target = this.path[0];
       const dx = target.x - g.position.x;
       const dz = target.z - g.position.z;
@@ -241,10 +258,54 @@ export class Customer {
         const step = Math.min(dist, this.speed * dt);
         g.position.x += (dx / dist) * step;
         g.position.z += (dz / dist) * step;
+        this.game.resolveCircle(g.position, 0.34);
         const targetYaw = Math.atan2(dx, dz);
         g.rotation.y = lerpAngle(g.rotation.y, targetYaw, 1 - Math.exp(-10 * dt));
         this.walkPhase += dt * (this.thief ? 14 : 8.5);
       }
+    }
+
+    // portique antivol : on ne sait pas qu'un client vole avant la sortie
+    if (
+      (this.state === 'leaving' || this.state === 'fleeing') &&
+      !this.scannedAtExit &&
+      this.lastZ > TUNING.scannerZ &&
+      g.position.z <= TUNING.scannerZ
+    ) {
+      this.manager.scanExit(this);
+    }
+    this.lastZ = g.position.z;
+
+    // anti-blocage : une gondole mal placée ne doit pas figer un client.
+    if (moving && (this.state === 'enter' || this.state === 'toQueue')) {
+      const travelled = Math.hypot(
+        g.position.x - this.lastMoveX,
+        g.position.z - this.lastMoveZ,
+      );
+      this.lastMoveX = g.position.x;
+      this.lastMoveZ = g.position.z;
+      if (travelled < this.speed * dt * 0.3) this.stuckTime += dt;
+      else this.stuckTime = 0;
+      if (this.stuckTime > 3.5) {
+        this.stuckTime = 0;
+        this.stuckCount += 1;
+        this.path.length = 0;
+        this.onArrive = null;
+        if (this.stuckCount > 1) {
+          this.leaveAngry(true);
+        } else if (this.items.length > 0) {
+          this.goToQueue();
+        } else if (this.targetShelves.length > 1) {
+          this.targetShelves.shift();
+          this.goToNextShelf();
+        } else {
+          this.leaveAngry(true);
+        }
+      }
+    } else {
+      this.stuckTime = 0;
+      this.lastMoveX = g.position.x;
+      this.lastMoveZ = g.position.z;
     }
 
     // animation de marche
@@ -257,6 +318,20 @@ export class Customer {
       parts.rightArm.rotation.x = swing * 0.7;
       const bob = moving ? Math.abs(Math.sin(this.walkPhase)) * 0.025 : 0;
       parts.head.position.y = 1.34 + bob;
+      if (parts.eyes) {
+        this.blinkCountdown -= dt;
+        if (this.blinkCountdown <= 0) {
+          this.blinkCountdown = 2 + Math.random() * 4.5;
+          this.blinkAnim = 0.12;
+        }
+        if (this.blinkAnim > 0) {
+          this.blinkAnim -= dt;
+          const t = Math.max(0.08, Math.abs(Math.cos((1 - this.blinkAnim / 0.12) * Math.PI * 0.5)));
+          parts.eyes.scale.y = t;
+        } else {
+          parts.eyes.scale.y = 1;
+        }
+      }
     }
 
     if (this.alert) {
@@ -310,23 +385,58 @@ export class Customer {
     this.group.rotation.y = Math.PI;
   }
 
+  wantsToBuy(shelf) {
+    if (!shelf.product) return false;
+    if (shelf.price <= 0) return true;
+    const base = Math.max(0.01, shelf.product.price);
+    const ratio = shelf.price / base;
+    const excess = Math.max(0, ratio - 1);
+    // Pile ou face caché : ×2 le prix de base = 50 % de chance d'acheter.
+    const chance = 1 / (1 + Math.pow(excess, TUNING.priceFairness));
+    return Math.random() < chance;
+  }
+
+  exposeThief() {
+    if (this.exposed) return;
+    this.exposed = true;
+    if (!this.alert) {
+      this.alert = makeAlertSprite();
+      this.alert.position.y = 2.0;
+      this.group.add(this.alert);
+    }
+    this.alert.visible = true;
+  }
+
+  beginStolenExit() {
+    this.state = 'leaving';
+    this.inSale = false;
+    this.speed = TUNING.customerSpeed * 0.95;
+    this.exitPath();
+  }
+
   takeNextProduct() {
     const shelf = this.targetShelves.shift();
     if (shelf) {
-      const product = this.game.takeFromShelf(shelf);
-      if (product) {
-        this.items.push({ product, price: shelf.price });
-        this.addBasketItem(product);
-        this.hasItem = true;
-        this.game.audio.pickup();
+      if (this.thief || this.wantsToBuy(shelf)) {
+        const product = this.game.takeFromShelf(shelf);
+        if (product) {
+          this.items.push({ product, price: shelf.price });
+          this.addBasketItem(product);
+          this.hasItem = true;
+          this.game.audio.pickup();
+        }
+      } else {
+        this.refusedCount += 1;
       }
     }
 
     if (this.thief) {
       if (this.hasItem) {
-        this.game.onThiefTakesItem(this);
+        // Il sort calmement : le portique le détectera à la porte.
+        this.beginStolenExit();
+      } else {
+        this.leaveAngry(true);
       }
-      this.flee();
       return;
     }
 
@@ -410,6 +520,9 @@ export class Customer {
     if (this.inSale) this.game.cancelSale(this);
     this.state = 'leaving';
     this.inSale = false;
+    // Il abandonne son panier : pas de faux vol au portique.
+    this.items.length = 0;
+    this.clearBasket();
     this.game.onCustomerLeave(this, empty ? 'empty' : 'angry');
     this.speed = TUNING.customerSpeed * 1.15;
     this.exitPath();
@@ -448,8 +561,10 @@ export class Customer {
   finishExit() {
     if (this.removeMe) return;
     this.removeMe = true;
-    if (this.thief && !this.caught && !this.escaped) {
+    const unpaid = this.items.length > 0 && !this.paid;
+    if (unpaid && !this.caught && !this.escaped) {
       this.escaped = true;
+      this.exposeThief();
       this.game.onThiefEscape(this);
     }
   }

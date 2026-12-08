@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAYER_SPAWN, COUNTER, SHELF } from './config.js';
+import { PLAYER_SPAWN } from './config.js';
 
 // ---------------------------------------------------------------------------
 //  Une main (manette XR ou main virtuelle souris/clavier)
@@ -227,8 +227,20 @@ export class Player {
         if (this.grabs.has(this.desktopHand.index)) this.releaseGrab(this.desktopHand);
         else this.tryGrab(this.desktopHand);
       }
+      if (e.code === 'KeyF') {
+        this.throwGrab(this.desktopHand);
+      }
       if (e.code === 'KeyO') {
         this.game.toggleSign();
+      }
+      if (e.code === 'KeyB') {
+        this.game.toggleBuildMode();
+      }
+      if (e.code === 'KeyR') {
+        this.game.buildRotate();
+      }
+      if (e.code === 'Escape') {
+        this.game.toggleBuildMode(false);
       }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -342,10 +354,9 @@ export class Player {
     this.snapCooldown = Math.max(0, this.snapCooldown - dt);
     if (this.isXR) this.updateXR(dt);
     else this.updateDesktop(dt);
-    this.updateGrab();
+    this.updateGrab(dt);
     this.updateHover();
   }
-
   updateDesktop(dt) {
     const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 4.4 : 2.7;
     const forward = this.tmp.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
@@ -450,28 +461,7 @@ export class Player {
   }
 
   collide(pos) {
-    pos.x = Math.max(-8.45, Math.min(8.45, pos.x));
-    pos.z = Math.max(-11.45, Math.min(11.45, pos.z));
-
-    // comptoir
-    this.pushOutBox(pos, COUNTER.x, COUNTER.z, COUNTER.width / 2 + 0.32, COUNTER.depth / 2 + 0.32);
-
-    // étagères installées
-    for (const shelf of this.game.shelves) {
-      if (!shelf.owned) continue;
-      this.pushOutBox(pos, shelf.slot.x, shelf.slot.z, SHELF.width / 2 + 0.22, SHELF.depth / 2 + 0.22);
-    }
-  }
-
-  pushOutBox(pos, cx, cz, halfW, halfD) {
-    if (pos.x > cx - halfW && pos.x < cx + halfW && pos.z > cz - halfD && pos.z < cz + halfD) {
-      const dx = pos.x - cx;
-      const dz = pos.z - cz;
-      const penX = halfW - Math.abs(dx);
-      const penZ = halfD - Math.abs(dz);
-      if (penX < penZ) pos.x = cx + (dx >= 0 ? 1 : -1) * halfW;
-      else pos.z = cz + (dz >= 0 ? 1 : -1) * halfD;
-    }
+    this.game.resolveCircle(pos, 0.32);
   }
 
   // -----------------------------------------------------------------------
@@ -488,7 +478,13 @@ export class Player {
       result.object.quaternion.identity();
       result.object.scale.set(1, 1, 1);
     }
-    this.grabs.set(hand.index, { ...result, hand });
+    const grab = {
+      ...result,
+      hand,
+      velocity: new THREE.Vector3(),
+      prevPos: result.object.getWorldPosition(new THREE.Vector3()),
+    };
+    this.grabs.set(hand.index, grab);
   }
 
   releaseGrab(hand) {
@@ -497,13 +493,33 @@ export class Player {
     if (grab.mode === 'attach') {
       this.scene.attach(grab.object);
     }
-    this.game.handleRelease(hand, grab.object, grab.mode);
+    this.game.handleRelease(hand, grab.object, grab.mode, grab.velocity);
     this.grabs.delete(hand.index);
   }
 
-  updateGrab() {
+  throwGrab(hand) {
+    const grab = this.grabs.get(hand.index);
+    if (!grab) return;
+    const dir = this.camera.getWorldDirection(new THREE.Vector3());
+    const speed = 8.5;
+    grab.velocity.set(dir.x * speed, Math.max(0, dir.y * speed) + 1.4, dir.z * speed);
+    this.audio.place();
+    this.releaseGrab(hand);
+  }
+
+  updateGrab(dt) {
     for (const grab of this.grabs.values()) {
       if (grab.mode === 'custom') this.game.updateGrab(grab.hand, grab);
+      if (grab.mode === 'attach' && grab.object && dt > 0) {
+        const p = grab.object.getWorldPosition(this.tmp);
+        const v = this.tmp2.set(
+          (p.x - grab.prevPos.x) / dt,
+          (p.y - grab.prevPos.y) / dt,
+          (p.z - grab.prevPos.z) / dt,
+        );
+        grab.velocity.lerp(v, 0.45);
+        grab.prevPos.copy(p);
+      }
     }
   }
 
@@ -569,6 +585,16 @@ export class Player {
 
     for (const panel of this.game.panels) {
       if (!hoveredPanels.has(panel)) panel.setHoverUV(null);
+    }
+
+    if (this.game.buildMode) {
+      const primary = this.isXR
+        ? this.hands.find((h) => h.source) || null
+        : this.desktopHand;
+      if (primary && !primary.hover?.panel) {
+        primary.getRay(this.origin, this.dir);
+        this.game.updateBuildAim(this.origin, this.dir);
+      }
     }
 
     if (this.crosshair) {

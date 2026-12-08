@@ -95,7 +95,8 @@ nécessaires.
 | Se déplacer | `WASD` / flèches (`Maj` = courir) |
 | Regarder | Souris (capturée) — sinon **clic maintenu + glisser** |
 | Interagir / scanner / frapper | Clic gauche |
-| Prendre une caisse | `E` |
+| Prendre / lancer un objet | `E` pour prendre / lâcher, `F` pour lancer |
+| Construire / déplacer une gondole | `B` puis clic ; `R` pour tourner ; `Échap` pour quitter |
 | Tourner le panneau OUVERT/FERMÉ | `O` (ou visez-le et cliquez) |
 | Couper le son | `M` |
 
@@ -109,8 +110,9 @@ Un clic sans déplacement reste une interaction.
 | --- | --- |
 | Se déplacer | Stick gauche |
 | Tourner | Stick droit (rotation par crans) |
-| Interagir / scanner / frapper | Gâchette |
-| Prendre / lâcher une caisse ou le panneau | Poignée (grip) |
+| Interagir / scanner / frapper / placer | Gâchette |
+| Prendre / lâcher / lancer un objet | Poignée (grip) |
+| Construire / tourner une gondole | Terminal (bouton CONSTRUCTION, TOURNER) |
 | Commander / changer de jour | Viser le terminal et appuyer sur la gâchette |
 
 ---
@@ -121,17 +123,24 @@ Un clic sans déplacement reste une interaction.
    (ou utilisez le terminal près de la caisse).
 2. **Commandez des produits** au terminal : une caisse arrive sur le quai de
    livraison au fond du magasin.
-3. **Prenez la caisse** (poignée / `E`) et **approchez-la d'une étagère** puis
-   appuyez sur la gâchette / cliquez pour la vider en rayon.
-4. **Encaissez** : les clients se placent en file. Scannez chaque article posé
-   sur le comptoir, puis validez **ENCAISSER**.
-5. **Surveillez les voleurs** : dès le jour 2, certains clients volent un
-   article. Frappez-les avant qu'ils ne sortent pour toucher une prime.
-6. À **19:00**, la journée se termine. Fermez le magasin, attendez que les
+3. **Prenez la caisse** (poignée / `E`) : la physique la suit. **Approchez-la
+   d'une étagère** puis appuyez sur la gâchette / cliquez pour la vider en
+   rayon. Vous pouvez aussi pousser ou lancer les objets libres.
+4. **Construisez** : `B` sur PC (ou terminal → CONSTRUCTION) affiche un
+   emplacement fantôme au sol. Visez, tournez avec `R`, puis cliquez pour
+   placer une gondole (ou visez une gondole existante pour la déplacer).
+5. **Encaissez** : les clients se placent en file. Scannez chaque article posé
+   sur le comptoir, choisissez **CARTE** (montant exact, refusé si supérieur au
+   total) ou **ESPÈCES** (billets 10/5/1 et pièces 10c/5c/1c, avec rendu).
+6. **Surveillez le portique antivol** : les voleurs ne sont pas révélés à
+   l'entrée. C'est le portique à la sortie qui scanne les articles non payés.
+   Attrapez alors le voleur avant qu'il ne quitte le magasin.
+7. À **19:00**, la journée se termine. Fermez le magasin, attendez que les
    clients partent, puis passez au jour suivant (le loyer est débité).
 
-Astuce : ajustez les prix sur l'étiquette de chaque étagère. Un client refuse
-un article trop cher.
+Astuce : le prix de chaque étagère est libre et **sans plafond** (par exemple
+`1,46` ou `95786566,56`). Les clients jugent le prix en secret : à peu près une
+chance sur deux d'acheter quand le prix vaut le double du prix de base.
 
 ---
 
@@ -142,17 +151,19 @@ index.html            interface de démarrage + HUD HTML (mode PC)
 style.css             styles de l'overlay, du HUD et du réticule
 server.mjs            serveur statique minimal (aucun backend de jeu)
 vendor/three.module.js Three.js r160 (copie locale, aucune dépendance CDN)
+vendor/cannon-es.js   Cannon-es 0.20 (physique, licence MIT)
 dist/
   supermarche-vr.html version portable mono-fichier (double-clic)
 src/
   config.js           produits, économie, dimensions, réglages
   textures.js         textures procédurales (sol, murs, étiquettes, panneaux…)
   models.js           modèles low-poly (clients, caisses, étagères)
-  world.js            magasin, façade, comptoir, éclairage, décor
+  physics.js          monde Cannon-es (caisses, poussée des mains, lancer)
+  world.js            magasin, façade, comptoir, portique, éclairage, décor
   ui.js               panneaux 3D dessinés au canvas (terminal, HUD, caisse…)
   audio.js            sons synthétisés (aucun fichier audio externe)
-  customers.js        IA clients / file d'attente / voleurs
-  game.js             état du jeu, économie, commandes, ventes, journées
+  customers.js        IA clients / file d'attente / voleurs / portique
+  game.js             état du jeu, économie, ventes, construction, journées
   player.js           contrôles PC + manettes XR, raycast, saisie
   main.js             démarrage du renderer, WebXR, boucle de jeu
 tools/

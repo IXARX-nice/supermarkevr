@@ -9,7 +9,8 @@
     <script type="importmap">
       {
         "imports": {
-          "three": "./vendor/three.module.js"
+          "three": "./vendor/three.module.js",
+          "cannon-es": "./vendor/cannon-es.js"
         }
       }
     </script>
@@ -38,7 +39,8 @@
       </div>
       <div class="hud-hint">
         <b>WASD</b> déplacer · <b>souris</b> regarder · <b>clic</b> interagir ·
-        <b>E</b> prendre · <b>O</b> panneau · <b>M</b> son
+        <b>E</b> prendre / lâcher · <b>F</b> lancer · <b>B</b> construire ·
+        <b>R</b> tourner · <b>O</b> panneau · <b>M</b> son
       </div>
     </div>
 
@@ -59,20 +61,20 @@
 
         <div class="features">
           <div class="feature">
-            <span>🏷️</span>
-            <div><b>Tournez le panneau</b><small>OUVERT / FERMÉ à l’entrée</small></div>
+            <span>🧱</span>
+            <div><b>Physique réelle</b><small>Portez, poussez et lancez les objets</small></div>
           </div>
           <div class="feature">
-            <span>📦</span>
-            <div><b>Commandez &amp; stockez</b><small>Caisses de produits sur les étagères</small></div>
+            <span>🏗️</span>
+            <div><b>Construction libre</b><small>Placez et tournez vos gondoles</small></div>
           </div>
           <div class="feature">
             <span>💳</span>
-            <div><b>Encaissez</b><small>Scannez chaque article, puis validez</small></div>
+            <div><b>Carte &amp; espèces</b><small>Montant exact, rendu de monnaie</small></div>
           </div>
           <div class="feature">
-            <span>🥊</span>
-            <div><b>Arrêtez les voleurs</b><small>Frappez-les avant la sortie !</small></div>
+            <span>🚨</span>
+            <div><b>Portique antivol</b><small>Il scanne les articles à la sortie</small></div>
           </div>
         </div>
 
@@ -84,11 +86,11 @@
         <div class="controls">
           <div>
             <h3>PC</h3>
-            <p>WASD pour marcher, souris pour regarder (ou clic maintenu + glisser), clic gauche pour interagir, E pour prendre une caisse, O pour tourner le panneau.</p>
+            <p>WASD pour marcher, souris pour regarder (ou clic maintenu + glisser), clic gauche pour interagir, E pour prendre / lancer un objet, B pour construire, R pour tourner une gondole, O pour le panneau.</p>
           </div>
           <div>
             <h3>VR (Quest / PC VR)</h3>
-            <p>Stick gauche pour marcher, stick droit pour tourner. Gâchette = interagir / frapper, poignée = prendre. Visez le terminal pour commander.</p>
+            <p>Stick gauche pour marcher, stick droit pour tourner. Gâchette = interagir / placer, poignée = prendre et lancer. Le terminal permet de construire et de tourner les gondoles.</p>
           </div>
         </div>
 

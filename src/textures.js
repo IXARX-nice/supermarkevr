@@ -59,8 +59,11 @@ export function text(ctx, str, x, y, {
 }
 
 export function money(n) {
-  const sign = n < 0 ? '-' : '';
-  return `${sign}$${Math.abs(n).toFixed(2)}`;
+  const value = Number.isFinite(n) ? n : 0;
+  const sign = value < 0 ? '-' : '';
+  const [whole, cents] = Math.abs(value).toFixed(2).split('.');
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return `${sign}$${grouped},${cents}`;
 }
 
 // ---------------------------------------------------------------------------

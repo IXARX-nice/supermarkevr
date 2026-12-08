@@ -82,12 +82,35 @@ async function buildThree() {
 }
 
 // ---------------------------------------------------------------------------
+//  Transforme Cannon-es (module ES) en fabrique de namespace CANNON
+// ---------------------------------------------------------------------------
+async function buildCannon() {
+  const source = await read('vendor/cannon-es.js');
+  const start = source.lastIndexOf('export {');
+  if (start < 0) throw new Error('Bloc export de Cannon-es introuvable.');
+
+  const block = source.slice(start);
+  const names = block
+    .replace(/^export\s*\{/, '')
+    .replace(/\};\s*$/, '')
+    .split(',')
+    .map((n) => n.trim())
+    .filter(Boolean);
+
+  const body = source.slice(0, start).replace(/^\s*export\s+.*$/gm, '');
+  const namespace = names.map((n) => `${n}: ${n}`).join(',\n  ');
+
+  return `const CANNON = (() => {\n${body}\nreturn {\n  ${namespace}\n};\n})();\n`;
+}
+
+// ---------------------------------------------------------------------------
 //  Ordre de dépendances (les imports sont supprimés, le scope est partagé)
 // ---------------------------------------------------------------------------
 const MODULE_ORDER = [
   'src/config.js',
   'src/textures.js',
   'src/models.js',
+  'src/physics.js',
   'src/world.js',
   'src/ui.js',
   'src/audio.js',
@@ -100,13 +123,14 @@ const MODULE_ORDER = [
 async function build() {
   const [html, css] = await Promise.all([read('index.html'), read('style.css')]);
   const three = await buildThree();
+  const cannon = await buildCannon();
 
   const modules = [];
   for (const file of MODULE_ORDER) {
     modules.push(`\n// ===== ${file} =====\n${stripModuleSyntax(await read(file))}`);
   }
 
-  const bundle = `(() => {\n'use strict';\n${three}${modules.join('\n')}\n})();`;
+  const bundle = `(() => {\n'use strict';\n${three}\n${cannon}${modules.join('\n')}\n})();`;
 
   let out = html
     .replace(

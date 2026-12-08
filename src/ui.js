@@ -373,21 +373,25 @@ export function drawTerminal(panel, game) {
 
   // colonne de droite
   const rx = 690;
+  if (game.buildMode) {
+    drawBuildPanel(panel, game, rx, W, H);
+    return;
+  }
   panel.text('GESTION', rx, 126, { size: 24, color: UI.muted });
 
   const owned = game.shelves.filter((s) => s.owned).length;
   panel.button({
-    id: 'buy-shelf',
+    id: 'build-mode',
     x: rx,
     y: 148,
     w: W - rx - 24,
     h: 120,
-    label: '＋ ÉTAGÈRE',
-    sub: `${owned} / ${game.shelves.length} installées · ${money(TUNING.shelfCost)}`,
+    label: '＋ CONSTRUCTION',
+    sub: `${owned} installées · ${money(TUNING.shelfCost)} / gondole`,
     color: '#244a3b',
-    disabled: game.money < TUNING.shelfCost || owned >= game.shelves.length,
-    onClick: () => game.buyShelf(),
-    fontSize: 30,
+    disabled: game.money < TUNING.shelfCost,
+    onClick: () => game.toggleBuildMode(),
+    fontSize: 27,
   });
 
   panel.button({
@@ -448,6 +452,82 @@ export function drawTerminal(panel, game) {
 }
 
 // ---------------------------------------------------------------------------
+//  Colonne "construction" du terminal
+// ---------------------------------------------------------------------------
+function drawBuildPanel(panel, game, rx, W, H) {
+  const width = W - rx - 24;
+  panel.text('CONSTRUCTION', rx, 126, { size: 26, color: UI.amber });
+
+  roundRect(panel.ctx, rx, 146, width, 124, 14);
+  panel.ctx.fillStyle = 'rgba(255,191,77,0.10)';
+  panel.ctx.fill();
+  panel.ctx.strokeStyle = 'rgba(255,191,77,0.35)';
+  panel.ctx.lineWidth = 2;
+  panel.ctx.stroke();
+  panel.text('Visez le sol', rx + 16, 182, { size: 22, color: UI.text });
+  panel.text('Clic / gâchette : poser', rx + 16, 214, { size: 19, color: UI.muted, bold: false });
+  panel.text('R : tourner de 90°', rx + 16, 242, { size: 19, color: UI.muted, bold: false });
+
+  if (game.movingShelf) {
+    panel.text('DÉPLACEMENT EN COURS', rx, 292, { size: 19, color: UI.amber });
+  } else {
+    panel.text(`Coût : ${money(TUNING.shelfCost)} / gondole`, rx, 292, {
+      size: 19,
+      color: game.money >= TUNING.shelfCost ? UI.green : UI.red,
+    });
+  }
+
+  panel.button({
+    id: 'build-rotate',
+    x: rx,
+    y: 312,
+    w: width,
+    h: 86,
+    label: '↻ TOURNER 90°',
+    color: '#2b3f6b',
+    textColor: '#cfe6ff',
+    fontSize: 24,
+    align: 'center',
+    onClick: () => game.buildRotate(),
+  });
+
+  panel.button({
+    id: 'build-place',
+    x: rx,
+    y: 408,
+    w: width,
+    h: 86,
+    label: game.movingShelf ? 'POSER ICI' : 'PLACER ICI',
+    color: game.buildValid ? '#1c6f4c' : '#1a2334',
+    textColor: game.buildValid ? '#ffffff' : '#5d6c82',
+    fontSize: 26,
+    align: 'center',
+    onClick: () => game.buildPlaceHere(),
+  });
+
+  panel.button({
+    id: 'build-exit',
+    x: rx,
+    y: 504,
+    w: width,
+    h: 86,
+    label: game.movingShelf ? 'ANNULER' : 'QUITTER',
+    color: '#3a2230',
+    textColor: UI.red,
+    fontSize: 24,
+    align: 'center',
+    onClick: () => game.toggleBuildMode(false),
+  });
+
+  panel.text('Les gondoles se placent librement,', rx, 624, {
+    size: 17,
+    color: '#6e7f99',
+    bold: false,
+  });
+  panel.text('au pas de 0,5 m.', rx, 650, { size: 17, color: '#6e7f99', bold: false });
+}
+
+// ---------------------------------------------------------------------------
 //  Étiquette de prix sur une étagère
 // ---------------------------------------------------------------------------
 export function drawShelfTag(panel, shelf) {
@@ -477,40 +557,146 @@ export function drawShelfTag(panel, shelf) {
     return;
   }
 
-  panel.text(shelf.product.name.toUpperCase(), 22, 38, {
-    size: 26,
+  if (shelf.editingPrice) {
+    drawPriceEditor(panel, shelf);
+    return;
+  }
+
+  panel.text(shelf.product.name.toUpperCase(), 24, 36, {
+    size: 27,
     color: shelf.product.color,
   });
-  panel.text(money(shelf.price), 22, 96, { size: 52, color: UI.text });
-  panel.text(`Stock ${shelf.stock}/${shelf.capacity}`, 22, 146, {
-    size: 19,
+
+  const priceText = money(shelf.price);
+  const priceSize = priceText.length > 16 ? 30 : priceText.length > 12 ? 38 : 52;
+  panel.text(priceText, 24, 96, { size: priceSize, color: UI.text });
+  panel.text(`Stock ${shelf.stock}/${shelf.capacity}`, 24, 146, {
+    size: 20,
     color: UI.muted,
     bold: false,
   });
 
   panel.button({
-    id: `minus-${shelf.id}`,
-    x: W - 150,
-    y: 104,
-    w: 58,
-    h: 52,
-    label: '−',
-    color: '#3a2230',
-    textColor: UI.red,
-    fontSize: 34,
-    onClick: () => shelf.adjustPrice(-0.5),
+    id: `price-${shelf.id}`,
+    x: 24,
+    y: 176,
+    w: W - 48,
+    h: 56,
+    label: 'MODIFIER LE PRIX',
+    color: '#0f3f3b',
+    textColor: '#7ff0dd',
+    fontSize: 24,
+    align: 'center',
+    onClick: () => shelf.openPriceEditor(),
+  });
+  panel.text('Prix libre — montant exact, sans limite.', 24, 268, {
+    size: 18,
+    color: '#6e7f99',
+    bold: false,
+  });
+  panel.text('Exemple : 1,46 ou 95786566,56', 24, 296, {
+    size: 17,
+    color: '#56657a',
+    bold: false,
+  });
+  panel.text('Les clients jugent le prix en secret.', 24, 334, {
+    size: 17,
+    color: '#56657a',
+    bold: false,
+  });
+}
+
+function drawPriceEditor(panel, shelf) {
+  const W = panel.pixelWidth;
+
+  panel.text(`PRIX · ${shelf.product.name.toUpperCase()}`, 18, 24, {
+    size: 22,
+    color: shelf.product.color,
   });
   panel.button({
-    id: `plus-${shelf.id}`,
-    x: W - 84,
-    y: 104,
-    w: 58,
-    h: 52,
-    label: '＋',
-    color: '#1f3f33',
-    textColor: UI.green,
-    fontSize: 34,
-    onClick: () => shelf.adjustPrice(0.5),
+    id: `cancel-${shelf.id}`,
+    x: W - 122,
+    y: 8,
+    w: 104,
+    h: 34,
+    label: 'ANNULER',
+    color: '#3a2230',
+    textColor: UI.red,
+    fontSize: 17,
+    align: 'center',
+    onClick: () => shelf.closePriceEditor(false),
+  });
+
+  const shown = shelf.priceBuffer.length ? shelf.priceBuffer : '0';
+  roundRect(panel.ctx, 16, 46, W - 32, 58, 10);
+  panel.ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  panel.ctx.fill();
+  panel.ctx.strokeStyle = shelf.priceError ? UI.red : 'rgba(95,184,255,0.5)';
+  panel.ctx.lineWidth = 2;
+  panel.ctx.stroke();
+  const shownSize = shown.length > 16 ? 26 : shown.length > 11 ? 34 : 42;
+  panel.text(`$${shown}`, 28, 76, { size: shownSize, color: UI.text });
+
+  if (shelf.priceError) {
+    panel.text(shelf.priceError, 20, 122, { size: 16, color: UI.red });
+  }
+
+  const keys = [
+    ['7', '8', '9', 'back'],
+    ['4', '5', '6', 'clear'],
+    ['1', '2', '3', ','],
+  ];
+  const bw = 112;
+  const bh = 46;
+  const gap = 8;
+  const startX = 16;
+  const startY = 132;
+
+  keys.forEach((row, r) => {
+    row.forEach((key, c) => {
+      const label = key === 'back' ? '⌫' : key === 'clear' ? 'C' : key;
+      panel.button({
+        id: `key-${shelf.id}-${key}`,
+        x: startX + c * (bw + gap),
+        y: startY + r * (bh + gap),
+        w: bw,
+        h: bh,
+        label,
+        color: key === 'back' || key === 'clear' ? '#3a2230' : '#1a2334',
+        textColor: key === 'back' || key === 'clear' ? UI.red : UI.text,
+        fontSize: 28,
+        align: 'center',
+        onClick: () => shelf.pressPriceKey(key),
+      });
+    });
+  });
+
+  const rowY = startY + 3 * (bh + gap);
+  panel.button({
+    id: `key-${shelf.id}-0`,
+    x: startX,
+    y: rowY,
+    w: 168,
+    h: bh,
+    label: '0',
+    color: '#1a2334',
+    textColor: UI.text,
+    fontSize: 28,
+    align: 'center',
+    onClick: () => shelf.pressPriceKey('0'),
+  });
+  panel.button({
+    id: `save-${shelf.id}`,
+    x: startX + 176,
+    y: rowY,
+    w: 140,
+    h: bh,
+    label: 'VALIDER',
+    color: '#1c6f4c',
+    textColor: '#ffffff',
+    fontSize: 20,
+    align: 'center',
+    onClick: () => shelf.closePriceEditor(true),
   });
 }
 
@@ -529,34 +715,339 @@ export function drawRegister(panel, game) {
   ctx.lineWidth = 3;
   ctx.stroke();
 
-  panel.text('CAISSE', 18, 26, { size: 20, color: UI.muted });
-  panel.text(money(game.sale.total), 18, 70, {
-    size: 46,
+  panel.text('CAISSE', 18, 24, { size: 20, color: UI.muted });
+  panel.text(money(game.sale.total), 18, 68, {
+    size: 42,
     color: game.sale.total > 0 ? UI.green : UI.muted,
   });
+
+  const payment = game.sale.payment;
+  const ready = game.sale.customer && game.sale.ready;
+
+  let status = 'En attente d’un client';
+  if (game.sale.customer) {
+    status = `${game.sale.scanned} / ${game.sale.items.length} article(s) scanné(s)`;
+  }
+  if (payment) {
+    status = payment.mode === 'card' ? 'Paiement carte en cours' : payment.mode === 'cash' ? 'Paiement espèces en cours' : 'Choisissez le paiement';
+  }
+  panel.text(status, 18, 108, { size: 16, color: UI.muted, bold: false });
+
+  if (payment) {
+    panel.button({
+      id: 'close-payment',
+      x: 18,
+      y: 128,
+      w: W - 36,
+      h: 68,
+      label: 'FERMER',
+      color: '#3a2230',
+      textColor: UI.red,
+      onClick: () => game.closePayment(),
+      fontSize: 24,
+      align: 'center',
+    });
+  } else {
+    panel.button({
+      id: 'charge',
+      x: 18,
+      y: 128,
+      w: W - 36,
+      h: 68,
+      label: ready ? 'PAYER' : 'SCANNEZ',
+      color: ready ? '#1c6f4c' : '#1a2334',
+      textColor: ready ? '#ffffff' : '#5d6c82',
+      disabled: !ready,
+      onClick: () => game.openPayment(),
+      fontSize: 24,
+      align: 'center',
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+//  Terminal de paiement (carte / espèces)
+// ---------------------------------------------------------------------------
+export function drawPayment(panel, game) {
+  const ctx = panel.clear();
+  const W = panel.pixelWidth;
+  const H = panel.pixelHeight;
+  const sale = game.sale;
+  const payment = sale.payment;
+
+  roundRect(ctx, 0, 0, W, H, 22);
+  ctx.fillStyle = 'rgba(6,12,22,0.98)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(95,184,255,0.45)';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  panel.text('PAIEMENT', 34, 46, { size: 34, color: UI.text });
+  panel.text(money(sale.total), W - 34, 46, {
+    size: 40,
+    color: UI.green,
+    align: 'right',
+  });
+  panel.text(`${sale.scanned} article(s) · ${sale.customer ? sale.customer.items.length : 0} au panier`, 34, 84, {
+    size: 19,
+    color: UI.muted,
+    bold: false,
+  });
+
+  if (!payment) return;
+
+  if (!payment.mode) {
+    panel.text('COMMENT LE CLIENT PAIE-T-IL ?', 34, 132, {
+      size: 23,
+      color: UI.muted,
+    });
+    panel.button({
+      id: 'pay-card',
+      x: 34,
+      y: 164,
+      w: 408,
+      h: 236,
+      label: 'CARTE BLEUE',
+      sub: 'Saisir le montant exact',
+      color: '#123c5a',
+      textColor: '#9fe7ff',
+      fontSize: 42,
+      align: 'center',
+      onClick: () => game.setPaymentMode('card'),
+    });
+    panel.button({
+      id: 'pay-cash',
+      x: 472,
+      y: 164,
+      w: 414,
+      h: 236,
+      label: 'ESPÈCES',
+      sub: 'Billets et pièces',
+      color: '#3b2f16',
+      textColor: '#ffd27d',
+      fontSize: 42,
+      align: 'center',
+      onClick: () => game.setPaymentMode('cash'),
+    });
+    panel.button({
+      id: 'pay-cancel',
+      x: 34,
+      y: 430,
+      w: W - 68,
+      h: 70,
+      label: 'ANNULER',
+      color: '#3a2230',
+      textColor: UI.red,
+      fontSize: 26,
+      align: 'center',
+      onClick: () => game.closePayment(),
+    });
+    return;
+  }
+
+  panel.button({
+    id: 'pay-back',
+    x: W - 190,
+    y: 100,
+    w: 156,
+    h: 46,
+    label: '← RETOUR',
+    color: '#1a2334',
+    textColor: UI.muted,
+    fontSize: 18,
+    align: 'center',
+    onClick: () => game.setPaymentMode(null),
+  });
+
+  if (payment.mode === 'card') {
+    drawCardPayment(panel, game, payment);
+  } else {
+    drawCashPayment(panel, game, payment);
+  }
+}
+
+function drawCardPayment(panel, game, payment) {
+  const W = panel.pixelWidth;
+  panel.text('MONTANT À DÉBITER', 34, 154, { size: 19, color: UI.muted });
+  roundRect(panel.ctx, 34, 166, W - 68, 66, 12);
+  panel.ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  panel.ctx.fill();
+  panel.ctx.strokeStyle = payment.error ? UI.red : 'rgba(95,184,255,0.6)';
+  panel.ctx.lineWidth = 2;
+  panel.ctx.stroke();
+  const shown = payment.input.length ? payment.input : '0';
+  const size = shown.length > 14 ? 30 : 42;
+  panel.text(`$${shown}`, 52, 201, { size, color: UI.text });
+
+  if (payment.message) {
+    panel.text(payment.message, 34, 256, {
+      size: 18,
+      color: payment.error ? UI.red : UI.green,
+    });
+  }
+
+  const keys = [
+    ['7', '8', '9', 'back'],
+    ['4', '5', '6', 'clear'],
+    ['1', '2', '3', ','],
+  ];
+  const bw = 196;
+  const bh = 58;
+  const gap = 12;
+  const startX = 34;
+  const startY = 272;
+  keys.forEach((row, r) => {
+    row.forEach((key, c) => {
+      const label = key === 'back' ? '⌫' : key === 'clear' ? 'C' : key;
+      panel.button({
+        id: `card-${key}`,
+        x: startX + c * (bw + gap),
+        y: startY + r * (bh + gap),
+        w: bw,
+        h: bh,
+        label,
+        color: key === 'back' || key === 'clear' ? '#3a2230' : '#1a2334',
+        textColor: key === 'back' || key === 'clear' ? UI.red : UI.text,
+        fontSize: 28,
+        align: 'center',
+        onClick: () => game.paymentKey(key),
+      });
+    });
+  });
+
+  const rowY = startY + 3 * (bh + gap);
+  panel.button({
+    id: 'card-0',
+    x: startX,
+    y: rowY,
+    w: 196,
+    h: bh,
+    label: '0',
+    color: '#1a2334',
+    textColor: UI.text,
+    fontSize: 28,
+    align: 'center',
+    onClick: () => game.paymentKey('0'),
+  });
+  panel.button({
+    id: 'card-validate',
+    x: startX + 208,
+    y: rowY,
+    w: 400,
+    h: bh,
+    label: 'VALIDER LA CARTE',
+    color: '#1c6f4c',
+    textColor: '#ffffff',
+    fontSize: 22,
+    align: 'center',
+    onClick: () => game.paymentValidateCard(),
+  });
+}
+
+function drawCashPayment(panel, game, payment) {
+  const W = panel.pixelWidth;
+  const totalCents = Math.round(game.sale.total * 100);
+  const received = payment.cashCents / 100;
+  const missing = Math.max(0, totalCents - payment.cashCents) / 100;
+  const change = Math.max(0, payment.cashCents - totalCents) / 100;
+
+  panel.text(`REÇU : ${money(received)}`, 34, 154, { size: 24, color: UI.text });
   panel.text(
-    game.sale.customer
-      ? `${game.sale.scanned} / ${game.sale.items.length} article(s) scanné(s)`
-      : 'En attente d’un client',
-    18,
-    108,
-    { size: 18, color: UI.muted, bold: false },
+    missing > 0.005 ? `MANQUE : ${money(missing)}` : `RENDU : ${money(change)}`,
+    34,
+    190,
+    { size: 24, color: missing > 0.005 ? UI.amber : UI.green },
   );
 
-  const ready = game.sale.customer && game.sale.ready;
+  if (payment.message) {
+    panel.text(payment.message, 34, 226, {
+      size: 18,
+      color: payment.error ? UI.red : UI.green,
+    });
+  }
+
+  const bills = [
+    ['10 $', 1000],
+    ['5 $', 500],
+    ['1 $', 100],
+    ['10 c', 10],
+    ['5 c', 5],
+    ['1 c', 1],
+  ];
+  const bw = 132;
+  const bh = 66;
+  const gap = 10;
+  bills.forEach(([label, cents], i) => {
+    const col = i % 3;
+    const row = Math.floor(i / 3);
+    panel.button({
+      id: `cash-${cents}`,
+      x: 34 + col * (bw + gap),
+      y: 252 + row * (bh + gap),
+      w: bw,
+      h: bh,
+      label,
+      color: cents >= 100 ? '#3b2f16' : '#1f2937',
+      textColor: cents >= 100 ? '#ffd27d' : '#cbd5e1',
+      fontSize: 24,
+      align: 'center',
+      onClick: () => game.paymentAddCash(cents),
+    });
+  });
+
   panel.button({
-    id: 'charge',
-    x: 18,
-    y: 126,
-    w: W - 36,
-    h: 62,
-    label: 'ENCAISSER',
-    color: ready ? '#1c6f4c' : '#1a2334',
-    textColor: ready ? '#ffffff' : '#5d6c82',
-    disabled: !ready,
-    onClick: () => game.completeSale(),
-    fontSize: 26,
+    id: 'cash-clear',
+    x: 465,
+    y: 252,
+    w: 196,
+    h: 66,
+    label: 'EFFACER',
+    color: '#3a2230',
+    textColor: UI.red,
+    fontSize: 20,
     align: 'center',
+    onClick: () => {
+      const p = game.sale.payment;
+      if (!p) return;
+      p.cashCents = 0;
+      p.message = '';
+      p.error = false;
+      game.paymentPanel.redraw();
+    },
+  });
+  panel.button({
+    id: 'cash-exact',
+    x: 671,
+    y: 252,
+    w: 215,
+    h: 66,
+    label: 'MONTANT EXACT',
+    color: '#123c5a',
+    textColor: '#9fe7ff',
+    fontSize: 18,
+    align: 'center',
+    onClick: () => {
+      const p = game.sale.payment;
+      if (!p) return;
+      p.cashCents = totalCents;
+      p.message = '';
+      p.error = false;
+      game.paymentPanel.redraw();
+    },
+  });
+  panel.button({
+    id: 'cash-validate',
+    x: 465,
+    y: 332,
+    w: 421,
+    h: 66,
+    label: 'VALIDER LES ESPÈCES',
+    color: payment.cashCents >= totalCents ? '#1c6f4c' : '#1a2334',
+    textColor: payment.cashCents >= totalCents ? '#ffffff' : '#5d6c82',
+    disabled: payment.cashCents < totalCents,
+    fontSize: 20,
+    align: 'center',
+    onClick: () => game.paymentValidateCash(),
   });
 }
 
@@ -578,20 +1069,20 @@ export function drawHelp(panel) {
   });
 
   const lines = [
-    ['1. TOURNEZ LE PANNEAU', 'à l’entrée pour ouvrir le magasin.', '#0f766e'],
-    ['2. COMMANDEZ', 'des produits sur le terminal à droite.', '#1d4ed8'],
-    ['3. PORTEZ LES CAISSES', 'sur les étagères (poignée + gâchette).', '#b45309'],
-    ['4. SCANNEZ', 'les articles des clients, puis encaissez.', '#7c3aed'],
-    ['5. ATTRAPEZ LES VOLEURS', 'avec la gâchette, près d’eux !', '#be123c'],
+    ['1. OUVREZ', 'tournez le panneau à l’entrée.', '#0f766e'],
+    ['2. COMMANDEZ & PORTEZ', 'les caisses : poignée, puis lancez !', '#b45309'],
+    ['3. CONSTRUISEZ', 'B (PC) ou terminal : placez les gondoles.', '#1d4ed8'],
+    ['4. ENCAISSEZ', 'carte ou espèces, avec rendu de monnaie.', '#7c3aed'],
+    ['5. PORTIQUE ANTIVOL', 'il scanne les articles à la sortie.', '#be123c'],
   ];
-  let y = 120;
+  let y = 118;
   for (const [title, sub, color] of lines) {
-    panel.text(title, 34, y, { size: 27, color });
-    panel.text(sub, 34, y + 30, { size: 20, color: '#3f3f46', bold: false });
-    y += 74;
+    panel.text(title, 34, y, { size: 25, color });
+    panel.text(sub, 34, y + 28, { size: 18, color: '#3f3f46', bold: false });
+    y += 70;
   }
-  panel.text('Gâchette = interagir / frapper · Poignée = attraper', 34, H - 28, {
-    size: 19,
+  panel.text('Gâchette = interagir · Poignée = porter / lancer · R = tourner', 34, H - 22, {
+    size: 17,
     color: '#52525b',
     bold: false,
   });
