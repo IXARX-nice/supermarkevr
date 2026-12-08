@@ -70,6 +70,11 @@ livraisons et clients accélérés.
     puis déploie via `actions/deploy-pages` ;
   - nécessite Pages activé en **Source = GitHub Actions** (déjà fait).
 - **Release** : `v1.0.0` contient `supermarche-vr.html` en pièce jointe.
+- **Cache** : GitHub Pages sert tout en `Cache-Control: max-age=600` (10 min).
+  `index.html` référence donc `style.css?v=…` et `src/main.js?v=…` :
+  **incrémenter cette version** (`v=AAAAMMJJx`) à chaque déploiement notable, et
+  pour forcer un rafraîchissement immédiat ouvrir l'URL avec un paramètre
+  (`…/supermarkevr/?v=1`). Un simple `Ctrl+Shift+R` fonctionne aussi.
 - La VR exige un **contexte sécurisé** : HTTPS (Pages) ou `localhost`.
 
 > Pour pousser : le PAT n'est **pas** stocké dans le dépôt. Utiliser un fichier

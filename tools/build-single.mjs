@@ -134,12 +134,12 @@ async function build() {
 
   let out = html
     .replace(
-      /\s*<link rel="stylesheet" href="\.\/style\.css" \/>/,
+      /\s*<link rel="stylesheet" href="\.\/style\.css(?:\?[^"]*)?" \/>/,
       () => `\n    <style>\n${css}\n    </style>`,
     )
     .replace(/\s*<script type="importmap">[\s\S]*?<\/script>/, '')
     .replace(
-      /\s*<script type="module" src="\.\/src\/main\.js"><\/script>/,
+      /\s*<script type="module" src="\.\/src\/main\.js(?:\?[^"]*)?"><\/script>/,
       () => `\n    <script>\n${bundle}\n    </script>`,
     );
 
