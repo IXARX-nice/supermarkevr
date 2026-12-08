@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="theme-color" content="#0b1220" />
+    <title>Supermarché VR — PC &amp; Quest</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three.module.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <!-- HUD HTML (mode PC ; en VR le HUD est dans le monde 3D) -->
+    <div id="hud">
+      <div class="hud-main">
+        <div class="hud-block">
+          <span class="hud-label">CAISSE</span>
+          <span id="hud-money" class="hud-money">$200.00</span>
+        </div>
+        <div class="hud-sep"></div>
+        <div class="hud-block">
+          <span class="hud-label" id="hud-day">JOUR 1</span>
+          <span id="hud-clock" class="hud-clock">09:00</span>
+          <span id="hud-open" class="badge closed">FERMÉ</span>
+        </div>
+        <div class="hud-sep"></div>
+        <div class="hud-block small">
+          <span id="hud-queue">File : 0</span>
+          <span id="hud-thieves" class="thieves"></span>
+        </div>
+      </div>
+      <div class="hud-hint">
+        <b>WASD</b> déplacer · <b>souris</b> regarder · <b>clic</b> interagir ·
+        <b>E</b> prendre · <b>O</b> panneau · <b>M</b> son
+      </div>
+    </div>
+
+    <div id="crosshair"></div>
+    <div id="pause-hint">Cliquez pour reprendre le jeu</div>
+    <div id="toast"></div>
+
+    <div id="overlay">
+      <div class="overlay-bg"></div>
+      <div class="card">
+        <div class="brand">
+          <span class="brand-icon">🛒</span>
+          <div>
+            <h1>SUPERMARCHÉ <span>VR</span></h1>
+            <p class="tagline">Gérez votre supérette, stockez les rayons, encaissez… et attrapez les voleurs.</p>
+          </div>
+        </div>
+
+        <div class="features">
+          <div class="feature">
+            <span>🏷️</span>
+            <div><b>Tournez le panneau</b><small>OUVERT / FERMÉ à l’entrée</small></div>
+          </div>
+          <div class="feature">
+            <span>📦</span>
+            <div><b>Commandez &amp; stockez</b><small>Caisses de produits sur les étagères</small></div>
+          </div>
+          <div class="feature">
+            <span>💳</span>
+            <div><b>Encaissez</b><small>Scannez chaque article, puis validez</small></div>
+          </div>
+          <div class="feature">
+            <span>🥊</span>
+            <div><b>Arrêtez les voleurs</b><small>Frappez-les avant la sortie !</small></div>
+          </div>
+        </div>
+
+        <div class="buttons">
+          <button id="play" class="primary">JOUER SUR PC</button>
+          <button id="vr" class="secondary">ENTRER EN VR</button>
+        </div>
+
+        <div class="controls">
+          <div>
+            <h3>PC</h3>
+            <p>WASD pour marcher, souris pour regarder (ou clic maintenu + glisser), clic gauche pour interagir, E pour prendre une caisse, O pour tourner le panneau.</p>
+          </div>
+          <div>
+            <h3>VR (Quest / PC VR)</h3>
+            <p>Stick gauche pour marcher, stick droit pour tourner. Gâchette = interagir / frapper, poignée = prendre. Visez le terminal pour commander.</p>
+          </div>
+        </div>
+
+        <p class="note">
+          Un seul build pour PC, PC VR (OpenXR) et Meta Quest — aucun serveur de jeu.
+          Les données restent dans la session.<br />
+          Version hors-ligne : <code>npm run build:single</code>
+        </p>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

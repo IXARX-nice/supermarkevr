@@ -1,0 +1,11 @@
+{
+  "name": "supermarche-vr",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Jeu VR de supermarché — PC, PC VR et Meta Quest, sans backend.",
+  "scripts": {
+    "start": "node server.mjs",
+    "build:single": "node tools/build-single.mjs"
+  }
+}

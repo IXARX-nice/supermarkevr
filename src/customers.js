@@ -1,0 +1,465 @@
+import * as THREE from 'three';
+import { createPerson, createProductBox, makeAlertSprite } from './models.js';
+import { TUNING, QUEUE } from './config.js';
+
+// ---------------------------------------------------------------------------
+//  Clients, files d'attente et voleurs
+// ---------------------------------------------------------------------------
+const GAP = 2.7;
+
+function gapFor(x) {
+  return x <= 0 ? -GAP : GAP;
+}
+
+function d2(a, b) {
+  const dx = a.x - b.x;
+  const dz = a.z - b.z;
+  return Math.sqrt(dx * dx + dz * dz);
+}
+
+export class CustomerManager {
+  constructor(game) {
+    this.game = game;
+    this.customers = [];
+    this.queue = [];
+    this.spawnTimer = 4;
+    this.time = 0;
+  }
+
+  reset() {
+    for (const c of this.customers) {
+      this.game.scene.remove(c.group);
+    }
+    this.customers.length = 0;
+    this.queue.length = 0;
+    this.spawnTimer = 3;
+  }
+
+  get count() {
+    return this.customers.length;
+  }
+
+  get thiefCount() {
+    return this.customers.filter((c) => c.thief && !c.caught && !c.escaped).length;
+  }
+
+  update(dt) {
+    this.time += dt;
+    const game = this.game;
+
+    if (game.isOpen && !game.dayOver && this.customers.length < TUNING.maxCustomers) {
+      this.spawnTimer -= dt;
+      if (this.spawnTimer <= 0) {
+        const spawned = this.spawnCustomer();
+        this.spawnTimer = spawned
+          ? TUNING.spawnMin + Math.random() * (TUNING.spawnMax - TUNING.spawnMin)
+          : 2.5;
+      }
+    }
+
+    for (const c of [...this.customers]) {
+      c.update(dt);
+      if (c.removeMe) this.remove(c);
+    }
+  }
+
+  remove(customer) {
+    const i = this.customers.indexOf(customer);
+    if (i >= 0) this.customers.splice(i, 1);
+    this.game.scene.remove(customer.group);
+    customer.dispose?.();
+  }
+
+  availableShelves(thief) {
+    return this.game.shelves.filter((s) => {
+      if (!s.owned || !s.product || s.stock <= 0) return false;
+      if (thief) return true;
+      return s.price <= s.product.price * TUNING.willingness;
+    });
+  }
+
+  spawnCustomer() {
+    const game = this.game;
+    const thief = Math.random() < TUNING.thiefChance && game.day > 1;
+    const available = this.availableShelves(thief);
+    if (available.length === 0) return false;
+
+    const customer = new Customer(this, { thief });
+    const shuffled = [...available].sort(() => Math.random() - 0.5);
+    const wanted = thief
+      ? 1
+      : 1 + (Math.random() < 0.55 ? 1 : 0) + (Math.random() < 0.2 ? 1 : 0);
+    customer.targetShelves = shuffled.slice(0, Math.min(wanted, 3));
+
+    customer.group.position.set(-0.9 + Math.random() * 1.8, 0, -14.4);
+    customer.group.rotation.y = 0;
+    game.scene.add(customer.group);
+    this.customers.push(customer);
+
+    if (thief) {
+      game.audio.alarm();
+      game.showToast('⚠ Un voleur est entré ! Attrapez-le.', '#ff8a94', 4000);
+    } else {
+      game.audio.ding();
+    }
+
+    const first = customer.targetShelves[0];
+    const gap = gapFor(first.slot.x);
+    const row = first.slot.z < -3 ? 0 : 1;
+    const path = [
+      { x: 0, z: -10.3 },
+      { x: gap, z: -8.4 },
+      { x: gap, z: -4.85 },
+    ];
+    if (row === 1) path.push({ x: gap, z: 1.15 });
+    path.push({ x: first.slot.x, z: first.slot.z + 1.35 });
+    customer.setPath(path, () => customer.arriveAtShelf());
+    customer.state = 'enter';
+    return true;
+  }
+
+  queueSlot(index) {
+    return { x: QUEUE.x, z: QUEUE.z - index * QUEUE.spacing };
+  }
+
+  enqueue(customer) {
+    this.queue.push(customer);
+    customer.queueIndex = this.queue.length - 1;
+    const slot = this.queueSlot(customer.queueIndex);
+    customer.state = 'toQueue';
+    customer.setPath([slot], () => customer.arriveInQueue());
+  }
+
+  reflowQueue() {
+    this.queue.forEach((c, index) => {
+      c.queueIndex = index;
+      const slot = this.queueSlot(index);
+      if (index === 0) {
+        if (c.state === 'waiting') {
+          this.game.beginSale(c);
+        } else {
+          c.state = 'toQueue';
+          c.setPath([slot], () => c.arriveInQueue());
+        }
+      } else if (c.state === 'waiting') {
+        c.state = 'toQueue';
+        c.setPath([slot], () => c.arriveInQueue());
+      } else if (c.state === 'toQueue') {
+        c.setPath([slot], () => c.arriveInQueue());
+      }
+    });
+  }
+
+  removeFromQueue(customer) {
+    const i = this.queue.indexOf(customer);
+    if (i >= 0) this.queue.splice(i, 1);
+    this.reflowQueue();
+  }
+
+  serve(customer) {
+    this.removeFromQueue(customer);
+    customer.leaveHappy();
+  }
+
+  catchThief(customer) {
+    if (!customer.thief || customer.caught || customer.escaped) return false;
+    customer.caught = true;
+    customer.hasItem = false;
+    if (customer.alert) customer.alert.visible = false;
+    customer.flee();
+    return true;
+  }
+
+  activeThieves() {
+    return this.customers.filter((c) => c.thief && !c.caught && !c.escaped).length;
+  }
+}
+
+// ---------------------------------------------------------------------------
+//  Un client
+// ---------------------------------------------------------------------------
+export class Customer {
+  constructor(manager, { thief }) {
+    this.manager = manager;
+    this.game = manager.game;
+    this.thief = thief;
+    this.group = createPerson({ thief });
+    this.group.userData.customer = this;
+
+    this.state = 'enter';
+    this.items = [];
+    this.targetShelves = [];
+    this.currentRow = 0;
+    this.path = [];
+    this.onArrive = null;
+    this.speed = thief ? TUNING.thiefSpeed : TUNING.customerSpeed;
+    this.walkPhase = Math.random() * 6;
+    this.waitTime = 0;
+    this.browseTime = 0;
+    this.queueIndex = -1;
+    this.inSale = false;
+    this.caught = false;
+    this.escaped = false;
+    this.hasItem = false;
+    this.removeMe = false;
+    this.lost = false;
+
+    if (thief) {
+      this.alert = makeAlertSprite();
+      this.alert.position.y = 2.0;
+      this.group.add(this.alert);
+    }
+  }
+
+  get position() {
+    return this.group.position;
+  }
+
+  setPath(points, onArrive = null) {
+    this.path = points.map((p) => ({ x: p.x, z: p.z }));
+    this.onArrive = onArrive;
+  }
+
+  update(dt) {
+    const g = this.group;
+    let moving = false;
+
+    if (this.path.length > 0) {
+      const target = this.path[0];
+      const dx = target.x - g.position.x;
+      const dz = target.z - g.position.z;
+      const dist = Math.sqrt(dx * dx + dz * dz);
+      if (dist < 0.12) {
+        this.path.shift();
+        if (this.path.length === 0) {
+          const cb = this.onArrive;
+          this.onArrive = null;
+          if (cb) cb();
+        }
+      } else {
+        moving = true;
+        const step = Math.min(dist, this.speed * dt);
+        g.position.x += (dx / dist) * step;
+        g.position.z += (dz / dist) * step;
+        const targetYaw = Math.atan2(dx, dz);
+        g.rotation.y = lerpAngle(g.rotation.y, targetYaw, 1 - Math.exp(-10 * dt));
+        this.walkPhase += dt * (this.thief ? 14 : 8.5);
+      }
+    }
+
+    // animation de marche
+    const parts = g.userData.parts;
+    if (parts) {
+      const swing = moving ? Math.sin(this.walkPhase) * 0.55 : 0;
+      parts.leftLeg.rotation.x = swing;
+      parts.rightLeg.rotation.x = -swing;
+      parts.leftArm.rotation.x = -swing * 0.7;
+      parts.rightArm.rotation.x = swing * 0.7;
+      const bob = moving ? Math.abs(Math.sin(this.walkPhase)) * 0.025 : 0;
+      parts.head.position.y = 1.34 + bob;
+    }
+
+    if (this.alert) {
+      this.alert.position.y = 2.0 + Math.sin(this.manager.time * 6) * 0.07;
+      this.alert.material.rotation = Math.sin(this.manager.time * 4) * 0.15;
+    }
+
+    switch (this.state) {
+      case 'browse': {
+        this.browseTime -= dt;
+        // regarde l'étagère
+        const shelf = this.targetShelves[0];
+        if (shelf) {
+          const yaw = Math.atan2(shelf.slot.x - g.position.x, shelf.slot.z - g.position.z);
+          g.rotation.y = lerpAngle(g.rotation.y, yaw, 1 - Math.exp(-6 * dt));
+        }
+        if (this.browseTime <= 0) {
+          this.takeNextProduct();
+        }
+        break;
+      }
+      case 'waiting': {
+        this.waitTime += dt;
+        if (!this.inSale && this.waitTime > TUNING.patience) {
+          this.leaveAngry();
+        }
+        break;
+      }
+      case 'fleeing':
+      case 'leaving': {
+        if (g.position.z < -14.0 && this.path.length === 0) {
+          this.finishExit();
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  arriveAtShelf() {
+    const shelf = this.targetShelves[0];
+    if (!shelf) {
+      this.goToQueue();
+      return;
+    }
+    this.currentRow = shelf.slot.z < -3 ? 0 : 1;
+    this.state = 'browse';
+    this.browseTime = 1.1 + Math.random() * 1.2;
+    // face à l'étagère
+    this.group.rotation.y = Math.PI;
+  }
+
+  takeNextProduct() {
+    const shelf = this.targetShelves.shift();
+    if (shelf) {
+      const product = this.game.takeFromShelf(shelf);
+      if (product) {
+        this.items.push({ product, price: shelf.price });
+        this.addBasketItem(product);
+        this.hasItem = true;
+        this.game.audio.pickup();
+      }
+    }
+
+    if (this.thief) {
+      if (this.hasItem) {
+        this.game.onThiefTakesItem(this);
+      }
+      this.flee();
+      return;
+    }
+
+    if (this.targetShelves.length > 0) {
+      this.goToNextShelf();
+    } else if (this.items.length === 0) {
+      this.leaveAngry(true);
+    } else {
+      this.goToQueue();
+    }
+  }
+
+  goToNextShelf() {
+    const next = this.targetShelves[0];
+    const targetRow = next.slot.z < -3 ? 0 : 1;
+    const gap = gapFor(next.slot.x);
+    const path = [];
+    if (this.currentRow === 0 && targetRow === 0) {
+      path.push({ x: next.slot.x, z: -4.85 });
+    } else if (this.currentRow === 0 && targetRow === 1) {
+      path.push({ x: gap, z: -4.85 }, { x: gap, z: 1.15 }, { x: next.slot.x, z: 1.15 });
+    } else if (this.currentRow === 1 && targetRow === 1) {
+      path.push({ x: next.slot.x, z: 1.15 });
+    } else {
+      path.push({ x: gap, z: 1.15 }, { x: gap, z: -4.85 }, { x: next.slot.x, z: -4.85 });
+    }
+    this.state = 'enter';
+    this.setPath(path, () => this.arriveAtShelf());
+  }
+
+  goToQueue() {
+    const gap = gapFor(this.group.position.x);
+    const path = [];
+    if (this.currentRow === 0) {
+      path.push({ x: gap, z: -4.85 }, { x: gap, z: 1.15 });
+    }
+    path.push({ x: 0, z: 3.6 });
+    this.state = 'toQueue';
+    this.setPath(path, () => this.manager.enqueue(this));
+  }
+
+  arriveInQueue() {
+    this.state = 'waiting';
+    this.waitTime = 0;
+    this.group.rotation.y = 0;
+    if (this.queueIndex === 0) {
+      this.game.beginSale(this);
+    }
+  }
+
+  addBasketItem(product) {
+    const box = createProductBox(product, 0.18, 0.16, 0.14);
+    box.position.set((Math.random() - 0.5) * 0.16, 0.11, (Math.random() - 0.5) * 0.12);
+    box.rotation.y = Math.random() * 0.8 - 0.4;
+    this.group.userData.basket.add(box);
+  }
+
+  clearBasket() {
+    const basket = this.group.userData.basket;
+    while (basket.children.length > 0) {
+      const child = basket.children[0];
+      basket.remove(child);
+    }
+  }
+
+  beginBeingServed() {
+    this.inSale = true;
+    this.waitTime = 0;
+    this.clearBasket();
+  }
+
+  leaveHappy() {
+    this.state = 'leaving';
+    this.inSale = false;
+    this.group.rotation.y = 0;
+    this.speed = TUNING.customerSpeed * 1.1;
+    this.exitPath();
+  }
+
+  leaveAngry(empty = false) {
+    if (this.inSale) this.game.cancelSale(this);
+    this.state = 'leaving';
+    this.inSale = false;
+    this.game.onCustomerLeave(this, empty ? 'empty' : 'angry');
+    this.speed = TUNING.customerSpeed * 1.15;
+    this.exitPath();
+  }
+
+  flee() {
+    this.state = 'fleeing';
+    this.inSale = false;
+    this.speed = TUNING.thiefSpeed;
+    this.exitPath();
+  }
+
+  exitPath() {
+    const gap = gapFor(this.group.position.x);
+    const path = [];
+    if (this.group.position.z < -8.0) {
+      // déjà près de la porte : sortie directe
+      path.push({ x: 0, z: -10.3 }, { x: this.group.position.x * 0.2, z: -14.6 });
+      this.setPath(path, () => this.finishExit());
+      return;
+    }
+    if (this.group.position.z < 3.0) {
+      if (this.currentRow === 0) {
+        path.push({ x: gap, z: -4.85 });
+      } else {
+        path.push({ x: gap, z: 1.15 });
+      }
+      path.push({ x: gap, z: -4.85 }, { x: gap, z: -8.4 });
+    } else {
+      path.push({ x: gap, z: 1.15 }, { x: gap, z: -4.85 }, { x: gap, z: -8.4 });
+    }
+    path.push({ x: 0, z: -10.3 }, { x: this.group.position.x * 0.2, z: -14.6 });
+    this.setPath(path, () => this.finishExit());
+  }
+
+  finishExit() {
+    if (this.removeMe) return;
+    this.removeMe = true;
+    if (this.thief && !this.caught && !this.escaped) {
+      this.escaped = true;
+      this.game.onThiefEscape(this);
+    }
+  }
+
+  dispose() {}
+}
+
+function lerpAngle(a, b, t) {
+  let diff = b - a;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * t;
+}
