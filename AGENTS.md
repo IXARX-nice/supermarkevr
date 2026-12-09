@@ -1,5 +1,10 @@
 # AGENTS.md — Supermarché VR
 
+> 🛑 **À LIRE AVANT CHAQUE PROMPT / INTERVENTION** — Ce fichier est la source de
+> vérité du projet. Tout agent doit le lire **en entier au début de chaque
+> demande**, avant de modifier du code, puis le **mettre à jour après chaque
+> push**. Ne jamais supposer l'état du projet sans l'avoir relu.
+
 > Guide destiné aux agents de codage. Il décrit **l'état réel** du projet, les
 > contraintes à respecter et les pièges connus. Tiens-le à jour après chaque
 > changement important (fonctionnalité, déploiement, commande).
@@ -81,8 +86,11 @@ livraisons et clients accélérés.
   l'utilisateur (standalone, aucune référence externe). `src/` reste la base
   modulaire mais **ne pilote plus la page racine** tant que l'ancien
   `index.html` modulaire n'est pas restauré (visible dans l'historique git).
-  Ce build 1.2 ne contient **pas** les correctifs porte/fin de journée de
-  `c55704a` : ne pas relancer `npm run build:single` sans décider quoi garder.
+  Ce build 1.2 **contient désormais** les correctifs porte/fin de journée de
+  `c55704a`, réappliqués directement dans le standalone, ainsi que les
+  correctifs de démarrage VR (bouton toujours actif, options dégradées,
+  détection iframe/Quest). Ne pas relancer `npm run build:single` sans décider
+  quoi garder.
 
 > Pour pousser : le PAT n'est **pas** stocké dans le dépôt. Utiliser un fichier
 > temporaire hors du dépôt puis le supprimer (voir §10).
@@ -195,8 +203,15 @@ PC : `ZQSD`/`WASD`/flèches (Maj = courir), souris (ou clic+glisser),
 clic gauche = interagir/scanner/frapper, `E` prendre/lâcher, `F` lancer,
 `B` construire, `R` tourner, `Échap` quitter la construction, `O` panneau, `M` son.
 
-VR : stick gauche = déplacer, stick droit = tourner par crans, gâchette =
-interagir/scanner/frapper/placer, poignée = prendre/lâcher/lancer.
+VR (**locomotion « gorilla »**, build 1.2) : pas de jambes. Baissez les mains
+vers le sol et poussez pour avancer — l'élan continue un peu après avoir lâché.
+**Murs et meubles se grimpent** en posant les mains sur une paroi ; un **geste
+rapide vers le bas** déclenche un petit saut. Stick droit = tourner par crans.
+Gâchette = interagir / placer / reposer un produit, ou **frapper un client pour
+lui voler son portefeuille** (attention à la réputation). Poignée = prendre et
+lancer. Le **terminal** permet de choisir gondoles, mobilier et décorations,
+puis de les placer, les tourner ou les supprimer.
+Le PC garde les contrôles classiques ci-dessus (aucune locomotion gorilla).
 
 ---
 
@@ -250,9 +265,16 @@ console) :
   en cours est annulée et « JOUR SUIVANT » s'active (testé : 3 clients en
   attente → 0 en ~6 s). Correctif du bug où un client bloqué sur le seuil de la
   porte empêchait de passer au jour suivant.
-- **WebXR** : bouton « ENTRER EN VR » via `navigator.xr.requestSession`, bascule
-  PC↔VR sans crash. Le bouton reste **toujours visible** : grisé + message
-  explicatif si aucun casque/runtime XR n'est détecté.
+- **WebXR** : bouton « ENTRER EN VR » toujours actif (jamais grisé à cause de
+  `isSessionSupported`) ; le clic tente réellement `requestSession` avec
+  plusieurs jeux d'options dégradés (`local-floor` → défaut), puis dégrade
+  proprement. Bascule PC↔VR sans crash, `session.end` restaure le bouton.
+- **Dépannage Quest** : si « ENTRER EN VR » échoue, vérifier dans l'ordre
+  (1) le lien est ouvert **directement dans le navigateur Meta Quest**, pas dans
+  l'aperçu intégré d'une app de chat (iframe ⇒ WebXR bloqué) ; (2) la page est
+  en **HTTPS** (Pages) ; (3) autoriser la VR dans la fenêtre de permission du
+  casque. Le message d'erreur de l'overlay indique la cause et le journal
+  console préfixe les détails par `[VR]`.
 - **GitHub Pages** : workflow opérationnel, site en ligne (200) et testé.
 
 À faire / pistes :
@@ -275,5 +297,9 @@ console) :
 - `c55704a` — correctif : clients bloqués au seuil de la porte + fin de
   journée / bouton « JOUR SUIVANT ».
 - `c65cd0b` — redéploiement forcé (cache `v=20261209c`).
-- (ce commit) — bascule la page racine et `dist/` sur le build mono-fichier
+- `835a460` — bascule la page racine et `dist/` sur le build mono-fichier
   « 1.2 » fourni par l'utilisateur.
+- (ce commit) — 1.2 : correctifs porte/fin de journée réappliqués + démarrage VR
+  fiabilisé (bouton toujours actif, `requestSession` dégradé, détection
+  iframe/Quest, `session.end`) ; `AGENTS.md` documente la locomotion gorilla VR
+  et le dépannage Quest.

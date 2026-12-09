@@ -70697,6 +70697,13 @@ function drawTerminal(panel, game) {
   });
 
   const dayOver = game.canNextDay();
+  let nextDayHint;
+  if (dayOver) nextDayHint = `Loyer : ${money(TUNING.rent)}`;
+  else if (game.isOpen) nextDayHint = 'Fermez le magasin';
+  else if (game.customers.count > 0)
+    nextDayHint = `Attente clients (${game.customers.count})`;
+  else if (game.sale.customer) nextDayHint = 'Vente en cours';
+  else nextDayHint = 'Attendez 19:00';
   panel.button({
     id: 'next-day',
     x: rx,
@@ -70704,7 +70711,7 @@ function drawTerminal(panel, game) {
     w: W - rx - 24,
     h: 80,
     label: 'JOUR SUIVANT',
-    sub: dayOver ? `Loyer : ${money(TUNING.rent)}` : 'Fermez le magasin',
+    sub: nextDayHint,
     color: '#2b3f6b',
     disabled: !dayOver,
     onClick: () => game.nextDay(),
@@ -72046,6 +72053,18 @@ class CustomerManager {
     customer.dispose?.();
   }
 
+  // Fermeture du magasin : on vide la file et tout le monde prend la sortie.
+  closeShop() {
+    if (this.game.sale.customer) this.game.cancelSale(this.game.sale.customer);
+    this.queue.length = 0;
+    for (const c of [...this.customers]) {
+      c.queueIndex = -1;
+      c.inSale = false;
+      if (c.removeMe || c.ragdoll) continue;
+      if (c.state !== 'leaving' && c.state !== 'fleeing') c.leaveAngry(true);
+    }
+  }
+
   availableShelves(thief) {
     return this.game.shelves.filter((s) => {
       if (!s.owned || !s.product || s.stock <= 0) return false;
@@ -72228,6 +72247,9 @@ class Customer {
     this.blinkAnim = 0;
     this.stuckTime = 0;
     this.stuckCount = 0;
+    this.exitStuckTime = 0;
+    this.lastExitX = this.group.position.x;
+    this.lastExitZ = this.group.position.z;
     this.lastMoveX = this.group.position.x;
     this.lastMoveZ = this.group.position.z;
   }
@@ -72263,6 +72285,16 @@ class Customer {
     if (this.ragdoll) {
       this.updateRagdoll(dt);
       return;
+    }
+
+    // Magasin fermé (19:00) : tout client encore à l'intérieur doit sortir,
+    // sinon il bloque la journée suivante.
+    if (
+      this.game.dayOver &&
+      this.state !== 'leaving' &&
+      this.state !== 'fleeing'
+    ) {
+      this.leaveAngry(true);
     }
 
     if (this.stunTimer > 0) {
@@ -72332,6 +72364,39 @@ class Customer {
       this.stuckTime = 0;
       this.lastMoveX = g.position.x;
       this.lastMoveZ = g.position.z;
+    }
+
+    // Anti-blocage à la sortie : client qui « marche » sur place sur le seuil.
+    if (
+      moving &&
+      (this.state === 'leaving' || this.state === 'fleeing') &&
+      this.path.length > 0
+    ) {
+      const travelled = Math.hypot(
+        g.position.x - this.lastExitX,
+        g.position.z - this.lastExitZ,
+      );
+      this.lastExitX = g.position.x;
+      this.lastExitZ = g.position.z;
+      if (travelled < this.speed * dt * 0.25) this.exitStuckTime += dt;
+      else this.exitStuckTime = 0;
+
+      if (this.exitStuckTime > 2) {
+        this.exitStuckTime = 0;
+        if (g.position.z < ROOM.minZ - 0.8) {
+          this.finishExit();
+        } else {
+          const exitPoints =
+            g.position.z < -10.3
+              ? [{ x: 0, z: -14.8 }]
+              : [{ x: 0, z: -10.3 }, { x: 0, z: -14.8 }];
+          this.setPath(exitPoints, () => this.finishExit());
+        }
+      }
+    } else {
+      this.exitStuckTime = 0;
+      this.lastExitX = g.position.x;
+      this.lastExitZ = g.position.z;
     }
 
     // animation de marche
@@ -72573,6 +72638,8 @@ class Customer {
 
   leaveAngry(empty = false) {
     if (this.inSale) this.game.cancelSale(this);
+    // Évite les fantômes dans la file quand un client part de lui-même.
+    this.manager.removeFromQueue(this);
     this.state = 'leaving';
     this.inSale = false;
     this.setMood('✗', '#ff5d6c', 3);
@@ -72756,10 +72823,13 @@ class Customer {
 
   exitPath() {
     const gap = gapFor(this.group.position.x);
+    // Point de sortie borné à la largeur de la porte : sinon le client vise un
+    // point derrière le mur et se bloque sur le seuil.
+    const exitX = Math.max(-1.05, Math.min(1.05, this.group.position.x * 0.2));
     const path = [];
     if (this.group.position.z < -8.0) {
       // déjà près de la porte : sortie directe
-      path.push({ x: 0, z: -10.3 }, { x: this.group.position.x * 0.2, z: -14.6 });
+      path.push({ x: 0, z: -10.3 }, { x: exitX, z: -14.6 });
       this.setPath(path, () => this.finishExit());
       return;
     }
@@ -72773,7 +72843,7 @@ class Customer {
     } else {
       path.push({ x: gap, z: 1.15 }, { x: gap, z: -4.85 }, { x: gap, z: -8.4 });
     }
-    path.push({ x: 0, z: -10.3 }, { x: this.group.position.x * 0.2, z: -14.6 });
+    path.push({ x: 0, z: -10.3 }, { x: exitX, z: -14.6 });
     this.setPath(path, () => this.finishExit());
   }
 
@@ -73166,6 +73236,7 @@ class Game {
     this.isOpen = false;
     this.dayOver = false;
     this.daySummary = null;
+    this.closingTimer = 0;
     this.stats = { served: 0, thievesCaught: 0, stolen: 0, robbed: 0 };
     this.dayStats = { revenue: 0, sold: 0, caught: 0, stolen: 0, mixed: 0, customers: 0, tips: 0, robbed: 0 };
 
@@ -73439,6 +73510,20 @@ class Game {
         this.dayTime = TUNING.daySeconds;
         this.endDay();
       }
+    }
+
+    if (this.dayOver) {
+      this.closingTimer += dt;
+      // Filet de sécurité : 20 s après 19:00, on libère la fin de journée même
+      // si un client reste coincé.
+      if (this.closingTimer > 20 && this.customers.customers.length > 0) {
+        this.closingTimer = 0;
+        for (const c of [...this.customers.customers]) {
+          if (!c.removeMe) c.finishExit();
+        }
+      }
+    } else {
+      this.closingTimer = 0;
     }
 
     this.hudTimer -= dt;
@@ -75104,8 +75189,13 @@ class Game {
     pos.x = Math.max(ROOM.minX + radius, Math.min(ROOM.maxX - radius, pos.x));
 
     // Les clients peuvent franchir la porte vitrée pour entrer/sortir.
+    // Une fois DEHORS, on ne les ramène jamais à l'intérieur : sinon un client
+    // qui s'écarte de l'axe de la porte se bloque sur le seuil (il « marche »
+    // sans avancer) et empêche de finir la journée.
     const doorHalf = DOOR.width / 2 - radius * 0.55;
-    const inDoor = allowDoor && Math.abs(pos.x - DOOR.x) < doorHalf;
+    const outside = pos.z < ROOM.minZ;
+    const inDoor =
+      allowDoor && (Math.abs(pos.x - DOOR.x) < doorHalf || outside);
     const minZ = inDoor ? -15.8 : ROOM.minZ + radius;
     pos.z = Math.max(minZ, Math.min(ROOM.maxZ - radius, pos.z));
 
@@ -75181,6 +75271,9 @@ class Game {
     this.isOpen = false;
     this.sign.setOpen(false);
     this.signTargetAngle = 0;
+    this.closingTimer = 0;
+    // 19:00 : les derniers clients sortent au lieu d'attendre 60 s en caisse.
+    this.customers.closeShop();
     this.daySummary = {
       revenue: this.dayStats.revenue,
       sold: this.dayStats.sold,
@@ -75192,7 +75285,11 @@ class Game {
       robbed: this.dayStats.robbed,
     };
     this.audio.dayEnd();
-    this.showToast('19:00 — journée terminée !', '#ffd76e', 6000);
+    this.showToast(
+      '19:00 — journée terminée ! Terminal → JOUR SUIVANT',
+      '#ffd76e',
+      6000,
+    );
     this.redrawAll();
   }
 
@@ -75220,6 +75317,7 @@ class Game {
     this.dayTime = 0;
     this.dayOver = false;
     this.daySummary = null;
+    this.closingTimer = 0;
     this.dayStats = { revenue: 0, sold: 0, caught: 0, stolen: 0, mixed: 0, customers: 0, tips: 0, robbed: 0 };
     this.customers.reset();
     this.orders = [];
@@ -76415,13 +76513,28 @@ function setVRStatus(text, tone = 'info') {
 // ouvert en file:// ou un serveur http://LAN n'a donc ni navigator.xr ni
 // session immersive, même avec un casque parfaitement détecté par le système.
 function vrContextProblem() {
+  // Un lien ouvert depuis une app de chat peut arriver dans un aperçu
+  // intégré (iframe) : WebXR y est bloqué, même sur un Quest compatible.
+  if (window.self !== window.top) {
+    return 'La page est ouverte dans un aperçu intégré (iframe). Copiez le lien et ouvrez-le directement dans le navigateur Meta Quest (ou Chrome/Edge sur PC).';
+  }
   if (location.protocol === 'file:') {
-    return 'Le jeu est ouvert comme un fichier local (file://). Le navigateur du Quest bloque WebXR dans ce mode : lancez « Lancer-VR.bat » et ouvrez l’adresse https:// affichée dans le casque.';
+    return 'Le jeu est ouvert comme un fichier local (file://). Le navigateur du Quest bloque WebXR dans ce mode : ouvrez la version HTTPS (GitHub Pages) ou lancez « Lancer-VR.bat ».';
   }
   if (window.isSecureContext === false) {
-    return 'Page non sécurisée : WebXR exige HTTPS (ou http://localhost). Lancez « Lancer-VR.bat » et ouvrez l’adresse https:// affichée dans le casque.';
+    return 'Page non sécurisée : WebXR exige HTTPS (ou http://localhost). Ouvrez la version GitHub Pages en HTTPS, ou lancez « Lancer-VR.bat ».';
   }
   return '';
+}
+
+function isQuestBrowser() {
+  return /OculusBrowser|Quest/i.test(navigator.userAgent || '');
+}
+
+function vrPlatformHint() {
+  return isQuestBrowser()
+    ? 'Sur Quest : ouvrez le lien directement dans le navigateur Meta Quest (pas l’aperçu d’une app), en HTTPS, puis réessayez.'
+    : 'Sur PC : activez le runtime OpenXR (Meta Horizon Link / SteamVR) puis réessayez.';
 }
 
 async function checkVRSupport() {
@@ -76440,23 +76553,24 @@ async function checkVRSupport() {
     return;
   }
   setVRStatus('Vérification du casque…', 'info');
+  let supported = false;
   try {
-    const supported = await navigator.xr.isSessionSupported('immersive-vr');
-    if (supported) {
-      vrBtn.classList.remove('unsupported');
-      setVRStatus('Casque détecté : cliquez sur ENTRER EN VR.', 'ok');
-    } else {
-      vrBtn.classList.add('unsupported');
-      setVRStatus(
-        'Aucune session immersive disponible. Sur Quest : ouvrez la page dans le navigateur du casque, en HTTPS. Sur PC : activez le runtime OpenXR (Quest Link / SteamVR).',
-        'error',
-      );
-    }
+    supported = await navigator.xr.isSessionSupported('immersive-vr');
   } catch (err) {
-    vrBtn.classList.add('unsupported');
+    console.warn('[VR] isSessionSupported', err);
+  }
+  // Sur Quest, la vérification peut renvoyer false avant la première
+  // interaction alors que requestSession fonctionne. On ne bloque donc JAMAIS
+  // le bouton : le clic tente toujours réellement la session immersive.
+  vrBtn.classList.remove('unsupported');
+  vrBtn.disabled = false;
+  if (supported) {
+    setVRStatus('Casque détecté : cliquez sur ENTRER EN VR.', 'ok');
+  } else {
     setVRStatus(
-      `Vérification VR impossible (${err.name || err}). ${vrContextProblem() || 'Rechargez la page dans le navigateur du casque.'}`.trim(),
-      'error',
+      'WebXR semble indisponible ici, mais vous pouvez essayer : cliquez sur ENTRER EN VR. ' +
+        vrPlatformHint(),
+      'info',
     );
   }
 }
@@ -76484,20 +76598,25 @@ async function enterVR() {
   setVRStatus('Demande de session immersive…', 'info');
 
   // Certains runtimes refusent une combinaison de features : on dégrade
-  // progressivement au lieu d'abandonner au premier essai.
+  // progressivement au lieu d'abandonner au premier essai. `local-floor` est
+  // le seul espace indispensable ; `local` reste le repli.
   const optionSets = [
     { optionalFeatures: ['local-floor', 'bounded-floor'] },
     { optionalFeatures: ['local-floor'] },
+    { requiredFeatures: ['local-floor'] },
+    {},
     undefined,
   ];
   let session = null;
   let lastError = null;
   for (const options of optionSets) {
     try {
+      console.info('[VR] requestSession immersive-vr', options || '(défaut)');
       session = await navigator.xr.requestSession('immersive-vr', options);
       break;
     } catch (err) {
       lastError = err;
+      console.warn('[VR] échec requestSession', options || '(défaut)', err);
       if (!['NotSupportedError', 'TypeError', 'InvalidStateError'].includes(err.name)) break;
     }
   }
@@ -76511,11 +76630,26 @@ async function enterVR() {
       lastError?.name === 'NotAllowedError'
         ? ' Autorisez la VR dans la fenêtre de permission du casque, puis réessayez.'
         : '';
-    const msg = `Impossible de démarrer la VR (${name} : ${detail}).${permission} Vérifiez que la page est en HTTPS et ouverte dans le navigateur du casque.`;
+    const context = vrContextProblem();
+    const msg = `Impossible de démarrer la VR (${name}).${permission} ${
+      context || vrPlatformHint()
+    }`;
     setVRStatus(msg, 'error');
-    console.warn('[VR]', lastError);
+    console.warn('[VR] diagnostic', {
+      name,
+      detail,
+      secure: window.isSecureContext,
+      topLevel: window.self === window.top,
+      userAgent: navigator.userAgent,
+    });
     return;
   }
+
+  session.addEventListener('end', () => {
+    vrBtn.disabled = false;
+    vrBtn.textContent = previousLabel;
+    setVRStatus('Session VR terminée. Cliquez sur ENTRER EN VR pour relancer.', 'info');
+  });
 
   // Vérifie que l'espace local-floor est réellement accordé avant de le
   // configurer ; sinon three.js échouerait au démarrage de la session.
@@ -76557,6 +76691,15 @@ async function enterVR() {
 
 vrBtn.addEventListener('click', enterVR);
 checkVRSupport();
+
+// Sur Quest, la disponibilité WebXR peut changer quand la page reprend le
+// focus (retour dans le navigateur, casque remis). On revérifie alors.
+window.addEventListener('focus', () => {
+  if (!renderer.xr.isPresenting) checkVRSupport();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !renderer.xr.isPresenting) checkVRSupport();
+});
 
 renderer.xr.addEventListener('sessionstart', () => {
   player.enterXR();
