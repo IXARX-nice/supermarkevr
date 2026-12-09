@@ -410,6 +410,13 @@ export function drawTerminal(panel, game) {
   });
 
   const dayOver = game.canNextDay();
+  let nextDayHint;
+  if (dayOver) nextDayHint = `Loyer à payer : ${money(TUNING.rent)}`;
+  else if (game.isOpen) nextDayHint = 'Fermez le magasin d’abord';
+  else if (game.customers.count > 0)
+    nextDayHint = `Attente des clients (${game.customers.count})`;
+  else if (game.sale.customer) nextDayHint = 'Terminez la vente en cours';
+  else nextDayHint = 'Attendez la fin de la journée';
   panel.button({
     id: 'next-day',
     x: rx,
@@ -417,7 +424,7 @@ export function drawTerminal(panel, game) {
     w: W - rx - 24,
     h: 104,
     label: 'JOUR SUIVANT',
-    sub: dayOver ? `Loyer à payer : ${money(TUNING.rent)}` : 'Fermez le magasin d’abord',
+    sub: nextDayHint,
     color: '#2b3f6b',
     disabled: !dayOver,
     onClick: () => game.nextDay(),

@@ -399,6 +399,7 @@ export class Game {
     this.isOpen = false;
     this.dayOver = false;
     this.daySummary = null;
+    this.closingTimer = 0;
     this.stats = { served: 0, thievesCaught: 0, stolen: 0 };
     this.dayStats = { revenue: 0, sold: 0, caught: 0, stolen: 0 };
 
@@ -627,6 +628,20 @@ export class Game {
         this.dayTime = TUNING.daySeconds;
         this.endDay();
       }
+    }
+
+    if (this.dayOver) {
+      this.closingTimer += dt;
+      // Filet de sécurité : si un client reste coincé malgré tout, on libère
+      // la fin de journée au bout de 20 s pour ne jamais bloquer le joueur.
+      if (this.closingTimer > 20 && this.customers.customers.length > 0) {
+        this.closingTimer = 0;
+        for (const c of [...this.customers.customers]) {
+          if (!c.removeMe) c.finishExit();
+        }
+      }
+    } else {
+      this.closingTimer = 0;
     }
 
     this.hudTimer -= dt;
@@ -1946,8 +1961,13 @@ export class Game {
     pos.x = Math.max(ROOM.minX + radius, Math.min(ROOM.maxX - radius, pos.x));
 
     // Les clients peuvent franchir la porte vitrée pour entrer/sortir.
+    // Une fois DEHORS, on ne les ramène jamais à l'intérieur : sinon un client
+    // qui s'écarte légèrement de l'axe de la porte se retrouve bloqué à
+    // clignoter sur le seuil (il « marche » sans avancer).
     const doorHalf = DOOR.width / 2 - radius * 0.55;
-    const inDoor = allowDoor && Math.abs(pos.x - DOOR.x) < doorHalf;
+    const outside = pos.z < ROOM.minZ;
+    const inDoor =
+      allowDoor && (Math.abs(pos.x - DOOR.x) < doorHalf || outside);
     const minZ = inDoor ? -15.8 : ROOM.minZ + radius;
     pos.z = Math.max(minZ, Math.min(ROOM.maxZ - radius, pos.z));
 
@@ -1994,6 +2014,10 @@ export class Game {
     this.isOpen = false;
     this.sign.setOpen(false);
     this.signTargetAngle = 0;
+    this.closingTimer = 0;
+    // 19:00 : on invite les derniers clients à sortir au lieu de les laisser
+    // attendre 60 s en caisse (ce qui bloquait le bouton « Jour suivant »).
+    this.customers.closeShop();
     this.daySummary = {
       revenue: this.dayStats.revenue,
       sold: this.dayStats.sold,
@@ -2001,7 +2025,11 @@ export class Game {
       stolen: this.dayStats.stolen,
     };
     this.audio.dayEnd();
-    this.showToast('19:00 — journée terminée !', '#ffd76e', 6000);
+    this.showToast(
+      '19:00 — journée terminée ! Terminal → JOUR SUIVANT',
+      '#ffd76e',
+      6000,
+    );
     this.redrawAll();
   }
 
@@ -2029,6 +2057,7 @@ export class Game {
     this.dayTime = 0;
     this.dayOver = false;
     this.daySummary = null;
+    this.closingTimer = 0;
     this.dayStats = { revenue: 0, sold: 0, caught: 0, stolen: 0 };
     this.customers.reset();
     this.orders = [];

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createPerson, createProductBox, makeAlertSprite } from './models.js';
-import { TUNING, QUEUE } from './config.js';
+import { TUNING, QUEUE, ROOM } from './config.js';
 
 // ---------------------------------------------------------------------------
 //  Clients, files d'attente et voleurs
@@ -68,6 +68,18 @@ export class CustomerManager {
     if (i >= 0) this.customers.splice(i, 1);
     this.game.scene.remove(customer.group);
     customer.dispose?.();
+  }
+
+  // Fermeture du magasin : on vide la file et tout le monde prend la sortie.
+  closeShop() {
+    if (this.game.sale.customer) this.game.cancelSale(this.game.sale.customer);
+    this.queue.length = 0;
+    for (const c of [...this.customers]) {
+      c.queueIndex = -1;
+      c.inSale = false;
+      if (c.removeMe || c.ragdoll) continue;
+      if (c.state !== 'leaving' && c.state !== 'fleeing') c.leaveAngry(true);
+    }
   }
 
   availableShelves(thief) {
@@ -235,6 +247,9 @@ export class Customer {
     this.blinkAnim = 0;
     this.stuckTime = 0;
     this.stuckCount = 0;
+    this.exitStuckTime = 0;
+    this.lastExitX = this.group.position.x;
+    this.lastExitZ = this.group.position.z;
     this.lastMoveX = this.group.position.x;
     this.lastMoveZ = this.group.position.z;
   }
@@ -256,6 +271,16 @@ export class Customer {
     if (this.ragdoll) {
       this.updateRagdoll(dt);
       return;
+    }
+
+    // Magasin fermé (19:00) : tout client encore à l'intérieur doit sortir,
+    // sinon il reste planté devant la caisse et bloque la journée suivante.
+    if (
+      this.game.dayOver &&
+      this.state !== 'leaving' &&
+      this.state !== 'fleeing'
+    ) {
+      this.leaveAngry(true);
     }
 
     if (this.stunTimer > 0) {
@@ -325,6 +350,41 @@ export class Customer {
       this.stuckTime = 0;
       this.lastMoveX = g.position.x;
       this.lastMoveZ = g.position.z;
+    }
+
+    // Anti-blocage à la sortie : si un client « marche » sur place sur le
+    // seuil (porte étroite, objet poussé, angle…), on le recadre vers l'axe
+    // de la porte puis on le fait sortir. Sans ça, il bloquait la journée.
+    if (
+      moving &&
+      (this.state === 'leaving' || this.state === 'fleeing') &&
+      this.path.length > 0
+    ) {
+      const travelled = Math.hypot(
+        g.position.x - this.lastExitX,
+        g.position.z - this.lastExitZ,
+      );
+      this.lastExitX = g.position.x;
+      this.lastExitZ = g.position.z;
+      if (travelled < this.speed * dt * 0.25) this.exitStuckTime += dt;
+      else this.exitStuckTime = 0;
+
+      if (this.exitStuckTime > 2) {
+        this.exitStuckTime = 0;
+        if (g.position.z < ROOM.minZ - 0.8) {
+          this.finishExit();
+        } else {
+          const exitPoints =
+            g.position.z < -10.3
+              ? [{ x: 0, z: -14.8 }]
+              : [{ x: 0, z: -10.3 }, { x: 0, z: -14.8 }];
+          this.setPath(exitPoints, () => this.finishExit());
+        }
+      }
+    } else {
+      this.exitStuckTime = 0;
+      this.lastExitX = g.position.x;
+      this.lastExitZ = g.position.z;
     }
 
     // animation de marche
@@ -552,6 +612,8 @@ export class Customer {
 
   leaveAngry(empty = false) {
     if (this.inSale) this.game.cancelSale(this);
+    // Évite les « fantômes » dans la file quand un client part de lui-même.
+    this.manager.removeFromQueue(this);
     this.state = 'leaving';
     this.inSale = false;
     // Il abandonne son panier : pas de faux vol au portique.
@@ -720,10 +782,13 @@ export class Customer {
 
   exitPath() {
     const gap = gapFor(this.group.position.x);
+    // Le point de sortie reste dans la largeur de la porte : sinon le client
+    // vise un point derrière le mur et se bloque sur le seuil.
+    const exitX = Math.max(-1.05, Math.min(1.05, this.group.position.x * 0.2));
     const path = [];
     if (this.group.position.z < -8.0) {
       // déjà près de la porte : sortie directe
-      path.push({ x: 0, z: -10.3 }, { x: this.group.position.x * 0.2, z: -14.6 });
+      path.push({ x: 0, z: -10.3 }, { x: exitX, z: -14.6 });
       this.setPath(path, () => this.finishExit());
       return;
     }
@@ -737,7 +802,7 @@ export class Customer {
     } else {
       path.push({ x: gap, z: 1.15 }, { x: gap, z: -4.85 }, { x: gap, z: -8.4 });
     }
-    path.push({ x: 0, z: -10.3 }, { x: this.group.position.x * 0.2, z: -14.6 });
+    path.push({ x: 0, z: -10.3 }, { x: exitX, z: -14.6 });
     this.setPath(path, () => this.finishExit());
   }
 

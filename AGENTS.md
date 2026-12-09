@@ -4,7 +4,7 @@
 > contraintes à respecter et les pièges connus. Tiens-le à jour après chaque
 > changement important (fonctionnalité, déploiement, commande).
 
-Dernière mise à jour : 2026-12-08 (branche `main`, arbre propre). Voir §12 pour l'historique.
+Dernière mise à jour : 2026-12-09 (branche `main`, arbre propre). Voir §12 pour l'historique.
 
 ---
 
@@ -162,6 +162,13 @@ config → textures → models → physics → world → ui → audio → custom
 - Visages procéduraux détaillés (cheveux, lunettes, barbe), bras articulés,
   chaussures, panier ; clignement via `parts.eyes`.
 - Animation de marche + `game.resolveCircle` pour éviter les gondoles.
+- **Sortie fiable** : `exitPath()` garde son point final dans la largeur de la
+  porte (`exitX` borné à ±1,05 m) et `resolveCircle` ne renvoie jamais un client
+  déjà dehors vers l'intérieur. Un chien de garde recadre en plus tout client
+  bloqué sur le seuil au bout de 2 s. À 19:00, `customers.closeShop()` vide la
+  file et force les derniers clients à sortir (sinon « JOUR SUIVANT » restait
+  bloqué). Filet ultime : 20 s après `dayOver`, les clients restants sont
+  éjectés.
 
 ---
 
@@ -232,6 +239,10 @@ console) :
 - Paiement carte (refus du surpaiement) + espèces avec rendu.
 - Portique antivol à la sortie ; voleurs furtifs ; prime/échec.
 - Modèles clients améliorés ; anti-blocage.
+- **Fin de journée** : à 19:00 la file est vidée, les clients sortent, la vente
+  en cours est annulée et « JOUR SUIVANT » s'active (testé : 3 clients en
+  attente → 0 en ~6 s). Correctif du bug où un client bloqué sur le seuil de la
+  porte empêchait de passer au jour suivant.
 - **WebXR** : bouton « ENTRER EN VR » via `navigator.xr.requestSession`, bascule
   PC↔VR sans crash. Le bouton reste **toujours visible** : grisé + message
   explicatif si aucun casque/runtime XR n'est détecté.
@@ -253,4 +264,6 @@ console) :
 - `2a7d98f` — workflow GitHub Pages + commandes ZQSD explicites.
 - `722b5ea` — relance du déploiement Pages (Pages activé).
 - `645512c` — ajout de ce fichier `AGENTS.md`.
-- (ce commit) — mise à jour de l'en-tête/convention (doc vivante).
+- `324fe5f` — grosse mise à jour du jeu (physique, clients, modèles, UI, portes).
+- (ce commit) — correctif : clients bloqués au seuil de la porte + fin de
+  journée / bouton « JOUR SUIVANT ».
