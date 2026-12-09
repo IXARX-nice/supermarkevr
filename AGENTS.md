@@ -71,8 +71,8 @@ livraisons et clients accélérés.
   - Le build mono-fichier reste téléchargeable à `/dist/supermarche-vr.html`.
 - Workflow : `.github/workflows/deploy-pages.yml`
   - se déclenche sur `push` vers `main` (et `workflow_dispatch`) ;
-  - copie `index.html`, `style.css`, `src/`, `vendor/`, `dist/` dans `_site/`,
-    puis déploie via `actions/deploy-pages` ;
+  - copie `index.html`, `style.css`, `src/`, `vendor/`, `dist/`,
+    `webxr-test.html` dans `_site/`, puis déploie via `actions/deploy-pages` ;
   - nécessite Pages activé en **Source = GitHub Actions** (déjà fait).
 - **Release** : `v1.0.0` contient `supermarche-vr.html` en pièce jointe.
 - **Cache** : GitHub Pages sert tout en `Cache-Control: max-age=600` (10 min).
@@ -121,6 +121,7 @@ config → textures → models → physics → world → ui → audio → custom
 | `src/game.js` | état global, économie, commandes/livraisons, ventes, construction, journées, collisions |
 | `src/player.js` | contrôles PC (`ZQSD`/WASD/flèches) + XR, raycast, hover, grab/throw, construction |
 | `src/main.js` | renderer, WebXR, boucle, HUD HTML, boutons PC/VR |
+| `webxr-test.html` | page de diagnostic WebXR autonome (sans jeu), déployée à la racine |
 | `server.mjs` | serveur statique de dev uniquement |
 | `tools/build-single.mjs` | assemble Three + Cannon + modules en un HTML unique |
 | `vendor/` | Three.js et Cannon-es vendoriés |
@@ -226,6 +227,17 @@ Le PC garde les contrôles classiques ci-dessus (aucune locomotion gorilla).
 - **Ne pas** supposer qu'un test navigateur valide la VR réelle : WebXR et
   `file://` ne sont pas testables en automatisation. Le lock pointeur échoue
   aussi en automatisation (le jeu bascule en glisser-pour-regarder — attendu).
+- Page de diagnostic VR : **`https://ixarx-nice.github.io/supermarkevr/webxr-test.html`**
+  (fichier `webxr-test.html`, sans dépendance). Elle affiche User-Agent,
+  contexte sécurisé, `navigator.xr`, `isSessionSupported('immersive-vr')` et
+  tente une vraie `requestSession`. Interprétation :
+  - le test échoue aussi → le problème est le **navigateur/l’appareil** :
+    aperçu intégré d’une app (WebView), « Version ordinateur » activée, Quest
+    Link/Air Link actif (le PC possède alors le runtime OpenXR), WebXR absent
+    ou casque trop ancien ;
+  - le test réussit mais le jeu échoue → problème dans la page du jeu.
+- En cas d'échec VR, l'overlay affiche un **diagnostic copiable** (URL, contexte,
+  UA, support, erreur) et un bouton « Copier le diagnostic ».
 - Les refs d'accessibilité expirent après reload/snapshot : re-snapshotter avant
   de cliquer.
 
@@ -266,15 +278,19 @@ console) :
   attente → 0 en ~6 s). Correctif du bug où un client bloqué sur le seuil de la
   porte empêchait de passer au jour suivant.
 - **WebXR** : bouton « ENTRER EN VR » toujours actif (jamais grisé à cause de
-  `isSessionSupported`) ; le clic tente réellement `requestSession` avec
-  plusieurs jeux d'options dégradés (`local-floor` → défaut), puis dégrade
-  proprement. Bascule PC↔VR sans crash, `session.end` restaure le bouton.
+  `isSessionSupported`). Le clic appelle `requestSession('immersive-vr')` dans
+  le geste utilisateur, **sans option obligatoire** (`local-floor` en
+  optionnel), comme le `VRButton` de three.js ; repli sans option. En cas
+  d'échec, diagnostic à l'écran (UA, contexte, support, erreur) + bouton
+  « Copier le diagnostic ». Page de test dédiée `webxr-test.html`.
 - **Dépannage Quest** : si « ENTRER EN VR » échoue, vérifier dans l'ordre
   (1) le lien est ouvert **directement dans le navigateur Meta Quest**, pas dans
-  l'aperçu intégré d'une app de chat (iframe ⇒ WebXR bloqué) ; (2) la page est
-  en **HTTPS** (Pages) ; (3) autoriser la VR dans la fenêtre de permission du
-  casque. Le message d'erreur de l'overlay indique la cause et le journal
-  console préfixe les détails par `[VR]`.
+  l'aperçu intégré d'une app de chat (WebView ⇒ WebXR souvent bloqué) ;
+  (2) la page est en **HTTPS** (Pages) ; (3) « Version ordinateur » désactivée
+  dans le navigateur du casque ; (4) **Quest Link / Air Link débranché** (en Link
+  c'est le PC qui possède le runtime OpenXR) ; (5) autoriser la VR dans la
+  fenêtre de permission du casque. Le journal console préfixe les détails par
+  `[VR]`.
 - **GitHub Pages** : workflow opérationnel, site en ligne (200) et testé.
 
 À faire / pistes :
@@ -303,3 +319,6 @@ console) :
   fiabilisé (bouton toujours actif, `requestSession` dégradé, détection
   iframe/Quest, `session.end`) ; `AGENTS.md` documente la locomotion gorilla VR
   et le dépannage Quest.
+- (commit suivant) — VR calquée sur le `VRButton` de three.js (aucune feature
+  obligatoire), diagnostic copiable dans l'overlay, détection WebView, page de
+  test `webxr-test.html` déployée pour isoler navigateur/appareil vs jeu.

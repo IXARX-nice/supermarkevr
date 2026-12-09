@@ -494,6 +494,49 @@ button.secondary:hover {
   background: rgba(255, 93, 108, 0.08);
 }
 
+.vr-diag {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  background: rgba(7, 13, 24, 0.5);
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  line-height: 1.5;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+.vr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin: 8px 0 0;
+}
+
+.vr-actions a,
+.vr-actions button {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.vr-actions a:hover,
+.vr-actions button:hover {
+  color: var(--text);
+  border-color: rgba(95, 184, 255, 0.45);
+}
+
 @media (max-width: 640px) {
   .card {
     padding: 26px 20px 22px;
@@ -607,6 +650,11 @@ button.secondary:hover {
         </div>
 
         <p id="vr-status" class="vr-status">Vérification de la VR…</p>
+        <p id="vr-diag" class="vr-diag" hidden></p>
+        <div class="vr-actions">
+          <a href="./webxr-test.html">Tester WebXR</a>
+          <button id="vr-copy" type="button" hidden>Copier le diagnostic</button>
+        </div>
 
         <div class="controls">
           <div>
@@ -76501,6 +76549,11 @@ window.addEventListener('keydown', (e) => {
 //  VR / WebXR (Quest + PC VR)
 // ---------------------------------------------------------------------------
 const vrStatusEl = document.getElementById('vr-status');
+const vrDiagEl = document.getElementById('vr-diag');
+const vrCopyBtn = document.getElementById('vr-copy');
+
+// Dernier état connu de la VR, pour l'afficher dans le diagnostic.
+const vrSupport = { checked: false, supported: null, error: null, lastError: null };
 
 function setVRStatus(text, tone = 'info') {
   if (vrStatusEl) {
@@ -76518,6 +76571,9 @@ function vrContextProblem() {
   if (window.self !== window.top) {
     return 'La page est ouverte dans un aperçu intégré (iframe). Copiez le lien et ouvrez-le directement dans le navigateur Meta Quest (ou Chrome/Edge sur PC).';
   }
+  if (isInAppBrowser()) {
+    return 'Cette page est ouverte dans le navigateur intégré d’une application (WebView). WebXR y est souvent désactivé : copiez le lien et ouvrez-le dans le navigateur Meta Quest (application « Navigateur »).';
+  }
   if (location.protocol === 'file:') {
     return 'Le jeu est ouvert comme un fichier local (file://). Le navigateur du Quest bloque WebXR dans ce mode : ouvrez la version HTTPS (GitHub Pages) ou lancez « Lancer-VR.bat ».';
   }
@@ -76527,14 +76583,50 @@ function vrContextProblem() {
   return '';
 }
 
+function isInAppBrowser() {
+  const ua = navigator.userAgent || '';
+  // Le vrai navigateur Meta Quest contient « OculusBrowser » : on ne le
+  // confond pas avec les WebView embarquées des applications de chat.
+  if (/OculusBrowser/i.test(ua)) return false;
+  return /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|Snapchat|TikTok|; wv\)/i.test(ua);
+}
+
 function isQuestBrowser() {
   return /OculusBrowser|Quest/i.test(navigator.userAgent || '');
 }
 
 function vrPlatformHint() {
   return isQuestBrowser()
-    ? 'Sur Quest : ouvrez le lien directement dans le navigateur Meta Quest (pas l’aperçu d’une app), en HTTPS, puis réessayez.'
+    ? 'Sur Quest : tapez l’adresse dans la barre du navigateur Meta Quest (pas l’aperçu d’une app), désactivez « Version ordinateur », débranchez Quest Link, puis réessayez.'
     : 'Sur PC : activez le runtime OpenXR (Meta Horizon Link / SteamVR) puis réessayez.';
+}
+
+function vrDiagnosticText(error) {
+  const support =
+    vrSupport.supported === null ? 'inconnu' : vrSupport.supported ? 'OUI' : 'NON';
+  const lines = [
+    `URL: ${location.href}`,
+    `Contexte sécurisé: ${window.isSecureContext}`,
+    `Page de premier niveau: ${window.self === window.top}`,
+    `navigator.xr: ${navigator.xr ? 'présent' : 'absent'}`,
+    `immersive-vr annoncé: ${support}`,
+    `Navigateur Quest: ${isQuestBrowser()}`,
+    `Navigateur intégré (app): ${isInAppBrowser()}`,
+    `User-Agent: ${navigator.userAgent || '(vide)'}`,
+  ];
+  if (error) lines.push(`Erreur: ${error.name || 'Erreur'} — ${error.message || error}`);
+  if (vrSupport.error) lines.push(`Erreur support: ${vrSupport.error.name} — ${vrSupport.error.message}`);
+  return lines.join('\n');
+}
+
+function showVRDiagnostics(error) {
+  const text = vrDiagnosticText(error);
+  if (vrDiagEl) {
+    vrDiagEl.textContent = text;
+    vrDiagEl.hidden = false;
+  }
+  if (vrCopyBtn) vrCopyBtn.hidden = false;
+  console.warn('[VR] diagnostic\n' + text);
 }
 
 async function checkVRSupport() {
@@ -76554,11 +76646,15 @@ async function checkVRSupport() {
   }
   setVRStatus('Vérification du casque…', 'info');
   let supported = false;
+  vrSupport.error = null;
   try {
     supported = await navigator.xr.isSessionSupported('immersive-vr');
   } catch (err) {
+    vrSupport.error = err;
     console.warn('[VR] isSessionSupported', err);
   }
+  vrSupport.checked = true;
+  vrSupport.supported = supported;
   // Sur Quest, la vérification peut renvoyer false avant la première
   // interaction alors que requestSession fonctionne. On ne bloque donc JAMAIS
   // le bouton : le clic tente toujours réellement la session immersive.
@@ -76579,6 +76675,7 @@ async function enterVR() {
   const problem = vrContextProblem();
   if (problem) {
     setVRStatus(problem, 'error');
+    showVRDiagnostics(null);
     return;
   }
   if (!navigator.xr) {
@@ -76586,38 +76683,39 @@ async function enterVR() {
       "WebXR n'est pas disponible ici. Ouvrez le jeu dans le navigateur du Quest en HTTPS (ou dans Chrome/Edge récent sur PC avec un casque connecté).",
       'error',
     );
+    showVRDiagnostics(null);
     return;
   }
-
-  // profite du geste utilisateur pour débloquer l'audio
-  audio.init();
 
   const previousLabel = vrBtn.textContent;
   vrBtn.disabled = true;
   vrBtn.textContent = 'CONNEXION…';
   setVRStatus('Demande de session immersive…', 'info');
+  if (vrDiagEl) vrDiagEl.hidden = true;
+  if (vrCopyBtn) vrCopyBtn.hidden = true;
 
-  // Certains runtimes refusent une combinaison de features : on dégrade
-  // progressivement au lieu d'abandonner au premier essai. `local-floor` est
-  // le seul espace indispensable ; `local` reste le repli.
+  // Reproduit exactement ce que font les sites WebXR qui fonctionnent sur
+  // Quest (three.js VRButton) : `requestSession` est appelé DANS le geste
+  // utilisateur, sans traitement asynchrone avant, avec `local-floor` en
+  // optionnel. On ne demande aucune `requiredFeatures` : une seule feature
+  // manquante suffirait à tout refuser.
   const optionSets = [
-    { optionalFeatures: ['local-floor', 'bounded-floor'] },
     { optionalFeatures: ['local-floor'] },
-    { requiredFeatures: ['local-floor'] },
     {},
-    undefined,
   ];
   let session = null;
   let lastError = null;
   for (const options of optionSets) {
     try {
-      console.info('[VR] requestSession immersive-vr', options || '(défaut)');
+      console.info('[VR] requestSession immersive-vr', options);
       session = await navigator.xr.requestSession('immersive-vr', options);
       break;
     } catch (err) {
       lastError = err;
-      console.warn('[VR] échec requestSession', options || '(défaut)', err);
-      if (!['NotSupportedError', 'TypeError', 'InvalidStateError'].includes(err.name)) break;
+      vrSupport.lastError = err;
+      console.warn('[VR] échec requestSession', options, err);
+      // Inutile d'insister si ce n'est pas un refus de configuration.
+      if (!['NotSupportedError', 'TypeError'].includes(err.name)) break;
     }
   }
 
@@ -76625,25 +76723,27 @@ async function enterVR() {
     vrBtn.disabled = false;
     vrBtn.textContent = previousLabel;
     const name = lastError?.name || 'Erreur';
-    const detail = lastError?.message || String(lastError || 'inconnue');
     const permission =
       lastError?.name === 'NotAllowedError'
         ? ' Autorisez la VR dans la fenêtre de permission du casque, puis réessayez.'
         : '';
+    const supportTxt =
+      vrSupport.supported === false
+        ? ' Ce navigateur annonce « immersive-vr : NON ».'
+        : vrSupport.supported === true
+          ? ' Le navigateur annonce la VR, mais la session a été refusée.'
+          : '';
     const context = vrContextProblem();
-    const msg = `Impossible de démarrer la VR (${name}).${permission} ${
+    const msg = `Impossible de démarrer la VR (${name}).${permission}${supportTxt} ${
       context || vrPlatformHint()
     }`;
     setVRStatus(msg, 'error');
-    console.warn('[VR] diagnostic', {
-      name,
-      detail,
-      secure: window.isSecureContext,
-      topLevel: window.self === window.top,
-      userAgent: navigator.userAgent,
-    });
+    showVRDiagnostics(lastError);
     return;
   }
+
+  // Geste utilisateur : on en profite pour débloquer l'audio.
+  audio.init();
 
   session.addEventListener('end', () => {
     vrBtn.disabled = false;
@@ -76681,6 +76781,7 @@ async function enterVR() {
     vrBtn.disabled = false;
     vrBtn.textContent = previousLabel;
     setVRStatus(`Session créée, mais rendu VR impossible : ${err.message || err}`, 'error');
+    showVRDiagnostics(err);
     console.warn('[VR]', err);
     return;
   }
@@ -76690,6 +76791,17 @@ async function enterVR() {
 }
 
 vrBtn.addEventListener('click', enterVR);
+if (vrCopyBtn) {
+  vrCopyBtn.addEventListener('click', async () => {
+    if (!vrDiagEl) return;
+    try {
+      await navigator.clipboard.writeText(vrDiagEl.textContent);
+      vrCopyBtn.textContent = 'Diagnostic copié';
+    } catch (err) {
+      vrCopyBtn.textContent = 'Copie impossible';
+    }
+  });
+}
 checkVRSupport();
 
 // Sur Quest, la disponibilité WebXR peut changer quand la page reprend le

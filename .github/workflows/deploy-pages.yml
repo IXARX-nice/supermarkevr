@@ -38,7 +38,7 @@ jobs:
         run: |
           rm -rf _site
           mkdir -p _site
-          cp -R index.html style.css src vendor dist _site/
+          cp -R index.html style.css src vendor dist webxr-test.html _site/
           # Le build mono-fichier reste téléchargeable depuis /dist/.
           test -f _site/index.html
 
