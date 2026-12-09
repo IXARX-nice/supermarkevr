@@ -5,7 +5,7 @@ import {
   roundRect,
   money,
 } from './textures.js';
-import { PRODUCTS, TUNING } from './config.js';
+import { PRODUCTS, TUNING, FURNITURE_CATALOG } from './config.js';
 
 // ---------------------------------------------------------------------------
 //  Palette d'interface
@@ -296,8 +296,10 @@ export function drawTerminal(panel, game) {
     align: 'right',
   });
 
-  // commandes produits OU récapitulatif de fin de journée
-  if (game.daySummary) {
+  // catalogue de construction, commandes produits ou récapitulatif
+  if (game.buildMode) {
+    drawBuildCatalog(panel, game);
+  } else if (game.daySummary) {
     ctx.fillStyle = UI.panel;
     roundRect(ctx, 24, 148, 640, 520, 18);
     ctx.fill();
@@ -379,7 +381,8 @@ export function drawTerminal(panel, game) {
   }
   panel.text('GESTION', rx, 126, { size: 24, color: UI.muted });
 
-  const owned = game.shelves.filter((s) => s.owned).length;
+  const owned = game.shelves.filter((s) => s.owned).length + game.furniture.length;
+  const cheapest = Math.min(...FURNITURE_CATALOG.map((item) => item.price));
   panel.button({
     id: 'build-mode',
     x: rx,
@@ -387,9 +390,8 @@ export function drawTerminal(panel, game) {
     w: W - rx - 24,
     h: 120,
     label: '＋ CONSTRUCTION',
-    sub: `${owned} installées · ${money(TUNING.shelfCost)} / gondole`,
+    sub: `${owned} meubles · dès ${money(cheapest)}`,
     color: '#244a3b',
-    disabled: game.money < TUNING.shelfCost,
     onClick: () => game.toggleBuildMode(),
     fontSize: 27,
   });
@@ -452,41 +454,121 @@ export function drawTerminal(panel, game) {
 }
 
 // ---------------------------------------------------------------------------
-//  Colonne "construction" du terminal
+//  Catalogue et colonne "construction" du terminal
 // ---------------------------------------------------------------------------
+function drawBuildCatalog(panel, game) {
+  panel.text('CATALOGUE — CLIQUEZ POUR CHOISIR', 26, 126, {
+    size: 24,
+    color: UI.muted,
+  });
+
+  const startX = 24;
+  const startY = 148;
+  const cols = 3;
+  const gap = 10;
+  const cellW = 202;
+  const cellH = 142;
+
+  FURNITURE_CATALOG.forEach((item, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x = startX + col * (cellW + gap);
+    const y = startY + row * (cellH + gap);
+    const selected = game.buildItem?.id === item.id;
+    const isShelf = item.kind === 'shelf';
+    panel.button({
+      id: `catalog-${item.id}`,
+      x,
+      y,
+      w: cellW,
+      h: cellH,
+      label: item.name,
+      sub: `${money(item.price)} · ${isShelf ? `${item.capacity} pl.` : item.description}`,
+      color: selected ? '#2b4a68' : isShelf ? '#1e3a30' : '#2c2740',
+      textColor: selected ? '#ffffff' : UI.text,
+      fontSize: isShelf ? 18 : 16,
+      onClick: () => game.selectBuildItem(item.id),
+    });
+    if (selected) {
+      roundRect(panel.ctx, x - 3, y - 3, cellW + 6, cellH + 6, 14);
+      panel.ctx.strokeStyle = UI.amber;
+      panel.ctx.lineWidth = 3;
+      panel.ctx.stroke();
+    }
+  });
+
+  panel.text(
+    'Les gondoles se réapprovisionnent ; les décors se placent librement.',
+    26,
+    630,
+    { size: 17, color: '#6e7f99', bold: false },
+  );
+}
+
 function drawBuildPanel(panel, game, rx, W, H) {
   const width = W - rx - 24;
+  const item = game.buildItem || FURNITURE_CATALOG[0];
   panel.text('CONSTRUCTION', rx, 126, { size: 26, color: UI.amber });
 
-  roundRect(panel.ctx, rx, 146, width, 124, 14);
+  roundRect(panel.ctx, rx, 146, width, 128, 14);
   panel.ctx.fillStyle = 'rgba(255,191,77,0.10)';
   panel.ctx.fill();
   panel.ctx.strokeStyle = 'rgba(255,191,77,0.35)';
   panel.ctx.lineWidth = 2;
   panel.ctx.stroke();
-  panel.text('Visez le sol', rx + 16, 182, { size: 22, color: UI.text });
-  panel.text('Clic / gâchette : poser', rx + 16, 214, { size: 19, color: UI.muted, bold: false });
-  panel.text('R : tourner de 90°', rx + 16, 242, { size: 19, color: UI.muted, bold: false });
-
-  if (game.movingShelf) {
-    panel.text('DÉPLACEMENT EN COURS', rx, 292, { size: 19, color: UI.amber });
+  panel.text(item.name, rx + 16, 176, { size: 22, color: UI.text });
+  panel.text(
+    `${money(item.price)} · ${item.kind === 'shelf' ? `${item.capacity} emplacements` : item.description}`,
+    rx + 16,
+    204,
+    { size: 18, color: UI.muted, bold: false },
+  );
+  if (game.buildDelete) {
+    panel.text(
+      game.deleteTarget
+        ? `Cible : ${game.deleteTarget.catalog.name}`
+        : 'Visez un meuble à supprimer',
+      rx + 16,
+      232,
+      { size: 17, color: game.deleteTarget ? UI.red : UI.muted, bold: false },
+    );
+    const refund = game.deleteTarget
+      ? Math.round((game.deleteTarget.paidPrice || 0) * TUNING.shelfRefund * 100) / 100
+      : 0;
+    panel.text(
+      refund > 0
+        ? `Remboursement +${money(refund)}`
+        : game.deleteTarget
+          ? 'Aucun remboursement (meuble de départ)'
+          : 'Remboursement : 80 % du prix payé',
+      rx + 16,
+      256,
+      { size: 17, color: refund > 0 ? UI.green : UI.amber, bold: false },
+    );
   } else {
-    panel.text(`Coût : ${money(TUNING.shelfCost)} / gondole`, rx, 292, {
-      size: 19,
-      color: game.money >= TUNING.shelfCost ? UI.green : UI.red,
+    panel.text(
+      game.movingShelf ? 'Déplacement en cours' : 'Clic dans le monde pour placer',
+      rx + 16,
+      232,
+      { size: 17, color: game.movingShelf ? UI.amber : UI.muted, bold: false },
+    );
+    panel.text('Suppression : 80 % remboursé', rx + 16, 256, {
+      size: 17,
+      color: UI.muted,
+      bold: false,
     });
   }
 
   panel.button({
     id: 'build-rotate',
     x: rx,
-    y: 312,
+    y: 284,
     w: width,
-    h: 86,
+    h: 74,
     label: '↻ TOURNER 90°',
     color: '#2b3f6b',
     textColor: '#cfe6ff',
-    fontSize: 24,
+    fontSize: 22,
     align: 'center',
     onClick: () => game.buildRotate(),
   });
@@ -494,37 +576,57 @@ function drawBuildPanel(panel, game, rx, W, H) {
   panel.button({
     id: 'build-place',
     x: rx,
-    y: 408,
+    y: 366,
     w: width,
-    h: 86,
+    h: 74,
     label: game.movingShelf ? 'POSER ICI' : 'PLACER ICI',
-    color: game.buildValid ? '#1c6f4c' : '#1a2334',
-    textColor: game.buildValid ? '#ffffff' : '#5d6c82',
-    fontSize: 26,
+    color: game.buildDelete ? '#1a2334' : game.buildValid ? '#1c6f4c' : '#1a2334',
+    textColor: game.buildValid && !game.buildDelete ? '#ffffff' : '#5d6c82',
+    disabled: game.buildDelete || !game.buildValid,
+    fontSize: 24,
     align: 'center',
     onClick: () => game.buildPlaceHere(),
   });
 
   panel.button({
-    id: 'build-exit',
+    id: 'build-delete',
     x: rx,
-    y: 504,
+    y: 448,
     w: width,
-    h: 86,
-    label: game.movingShelf ? 'ANNULER' : 'QUITTER',
-    color: '#3a2230',
-    textColor: UI.red,
-    fontSize: 24,
+    h: 74,
+    label: game.buildDelete ? 'QUITTER LA SUPPRESSION' : 'SUPPRIMER (80 %)',
+    color: game.buildDelete ? '#7a2331' : '#3a2230',
+    textColor: game.buildDelete ? '#ffffff' : UI.red,
+    fontSize: 18,
     align: 'center',
-    onClick: () => game.toggleBuildMode(false),
+    onClick: () => game.toggleBuildDelete(),
   });
 
-  panel.text('Les gondoles se placent librement,', rx, 624, {
-    size: 17,
+  panel.button({
+    id: 'build-exit',
+    x: rx,
+    y: 530,
+    w: width,
+    h: 74,
+    label: game.movingShelf ? 'ANNULER LE DÉPLACEMENT' : 'QUITTER',
+    color: '#3a2230',
+    textColor: UI.red,
+    fontSize: game.movingShelf ? 16 : 22,
+    align: 'center',
+    onClick: () =>
+      game.movingShelf ? game.cancelMoveShelf() : game.toggleBuildMode(false),
+  });
+
+  panel.text('R : tourner · clic/gâchette : poser', rx, 634, {
+    size: 16,
     color: '#6e7f99',
     bold: false,
   });
-  panel.text('au pas de 0,5 m.', rx, 650, { size: 17, color: '#6e7f99', bold: false });
+  panel.text('Visez un meuble pour le déplacer.', rx, 658, {
+    size: 16,
+    color: '#6e7f99',
+    bold: false,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -548,9 +650,15 @@ export function drawShelfTag(panel, shelf) {
       color: UI.muted,
       align: 'center',
     });
-    panel.text('Portez une caisse ici', W / 2, 92, {
-      size: 19,
+    panel.text('Portez une caisse ici', W / 2, 96, {
+      size: 20,
       color: '#6e7f99',
+      align: 'center',
+      bold: false,
+    });
+    panel.text('ou un produit à la main + gâchette', W / 2, 126, {
+      size: 17,
+      color: '#56657a',
       align: 'center',
       bold: false,
     });
@@ -566,6 +674,11 @@ export function drawShelfTag(panel, shelf) {
     size: 27,
     color: shelf.product.color,
   });
+  panel.text(shelf.catalog.name, W - 24, 36, {
+    size: 15,
+    color: '#6e7f99',
+    align: 'right',
+  });
 
   const priceText = money(shelf.price);
   const priceSize = priceText.length > 16 ? 30 : priceText.length > 12 ? 38 : 52;
@@ -579,28 +692,33 @@ export function drawShelfTag(panel, shelf) {
   panel.button({
     id: `price-${shelf.id}`,
     x: 24,
-    y: 176,
+    y: 174,
     w: W - 48,
-    h: 56,
+    h: 54,
     label: 'MODIFIER LE PRIX',
     color: '#0f3f3b',
     textColor: '#7ff0dd',
-    fontSize: 24,
+    fontSize: 23,
     align: 'center',
     onClick: () => shelf.openPriceEditor(),
   });
-  panel.text('Prix libre — montant exact, sans limite.', 24, 268, {
-    size: 18,
+  panel.text('Cliquez sur un produit pour le prendre.', 24, 258, {
+    size: 17,
     color: '#6e7f99',
     bold: false,
   });
-  panel.text('Exemple : 1,46 ou 95786566,56', 24, 296, {
+  panel.text('Gâchette avec un produit : le reposer.', 24, 286, {
+    size: 17,
+    color: '#6e7f99',
+    bold: false,
+  });
+  panel.text('Prix libre — les clients jugent en secret.', 24, 318, {
     size: 17,
     color: '#56657a',
     bold: false,
   });
-  panel.text('Les clients jugent le prix en secret.', 24, 334, {
-    size: 17,
+  panel.text('Exemple : 1,46 ou 95786566,56', 24, 348, {
+    size: 16,
     color: '#56657a',
     bold: false,
   });
@@ -1071,9 +1189,10 @@ export function drawHelp(panel) {
   const lines = [
     ['1. OUVREZ', 'tournez le panneau à l’entrée.', '#0f766e'],
     ['2. COMMANDEZ & PORTEZ', 'les caisses : poignée, puis lancez !', '#b45309'],
-    ['3. CONSTRUISEZ', 'B (PC) ou terminal : placez les gondoles.', '#1d4ed8'],
-    ['4. ENCAISSEZ', 'carte ou espèces, avec rendu de monnaie.', '#7c3aed'],
-    ['5. PORTIQUE ANTIVOL', 'il scanne les articles à la sortie.', '#be123c'],
+    ['3. PRENEZ & REPOSEZ', 'produits des rayons, remettez-les en place.', '#0f766e'],
+    ['4. CONSTRUISEZ & DÉCOREZ', 'gondoles, plantes, bancs… supprimez = 80 % rendu.', '#1d4ed8'],
+    ['5. ENCAISSEZ', 'carte ou espèces, avec rendu de monnaie.', '#7c3aed'],
+    ['6. PORTIQUE ANTIVOL', 'il scanne les articles à la sortie.', '#be123c'],
   ];
   let y = 118;
   for (const [title, sub, color] of lines) {

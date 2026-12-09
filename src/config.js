@@ -84,7 +84,9 @@ export const TUNING = {
   scannerZ: -9.9, // ligne du portique antivol
   scannerStun: 0.85, // le voleur est stoppé par l'alarme
   buildStep: 0.5, // pas de la grille de construction
-  shelfRefund: 0.5,
+  shelfRefund: 0.8, // remboursement à la suppression d'un meuble acheté
+  ragdollSpeed: 3.2, // vitesse minimale d'un objet pour renverser un client
+  ragdollCooldown: 2.2,
   securityBonus: 12,
   scanRange: 0.95,
   punchRange: 1.25,
@@ -123,12 +125,137 @@ export const COUNTER = {
 };
 
 export const SHELF = {
+  id: 'shelf_standard',
+  name: 'Gondole standard',
+  kind: 'shelf',
+  style: 'standard',
+  description: '12 emplacements',
+  price: 140,
   width: 2.4,
   height: 2.35,
   depth: 0.82,
   capacity: 12,
   tiers: 3,
+  cols: 4,
+  tagY: 1.7,
 };
+
+// Meilleures gondoles et mobilier de décoration plaçables.
+export const SHELF_VARIANTS = {
+  standard: SHELF,
+  premium: {
+    ...SHELF,
+    id: 'shelf_premium',
+    name: 'Gondole premium',
+    style: 'premium',
+    description: '24 emplacements',
+    price: 360,
+    width: 2.8,
+    height: 2.75,
+    depth: 0.95,
+    capacity: 24,
+    tiers: 4,
+    cols: 6,
+    tagY: 2.2,
+  },
+  fresh: {
+    ...SHELF,
+    id: 'shelf_fresh',
+    name: 'Vitrine fraîcheur',
+    style: 'fresh',
+    description: '18 emplacements',
+    price: 520,
+    width: 2.8,
+    height: 2.6,
+    depth: 0.95,
+    capacity: 18,
+    tiers: 3,
+    cols: 6,
+    tagY: 1.9,
+  },
+};
+
+export const FURNITURE_CATALOG = [
+  SHELF_VARIANTS.standard,
+  SHELF_VARIANTS.premium,
+  SHELF_VARIANTS.fresh,
+  {
+    id: 'deco_plant',
+    name: 'Plante',
+    kind: 'deco',
+    model: 'plant',
+    description: 'Décoration',
+    price: 45,
+    width: 0.75,
+    height: 1.55,
+    depth: 0.75,
+    solid: true,
+  },
+  {
+    id: 'deco_rug',
+    name: 'Tapis',
+    kind: 'deco',
+    model: 'rug',
+    description: 'Décoration',
+    price: 65,
+    width: 2.2,
+    height: 0.03,
+    depth: 1.4,
+    solid: false,
+  },
+  {
+    id: 'deco_bench',
+    name: 'Banc',
+    kind: 'deco',
+    model: 'bench',
+    description: 'Décoration',
+    price: 95,
+    width: 1.7,
+    height: 0.62,
+    depth: 0.58,
+    solid: true,
+  },
+  {
+    id: 'deco_sign',
+    name: 'Chevalet promo',
+    kind: 'deco',
+    model: 'sign',
+    description: 'Décoration',
+    price: 70,
+    width: 0.9,
+    height: 1.35,
+    depth: 0.62,
+    solid: true,
+  },
+  {
+    id: 'deco_counter',
+    name: 'Comptoir d’appoint',
+    kind: 'deco',
+    model: 'counter',
+    description: 'Mobilier',
+    price: 190,
+    width: 1.6,
+    height: 1.05,
+    depth: 0.8,
+    solid: true,
+  },
+  {
+    id: 'deco_cart',
+    name: 'Caddie déco',
+    kind: 'deco',
+    model: 'cart',
+    description: 'Décoration',
+    price: 120,
+    width: 0.75,
+    height: 1.05,
+    depth: 0.95,
+    solid: true,
+  },
+];
+
+export const FURNITURE_BY_ID = Object.fromEntries(
+  FURNITURE_CATALOG.map((item) => [item.id, item]),
+);
 
 export const SHELF_SLOTS = [
   { x: -5.4, z: -6.2, rot: 0 },

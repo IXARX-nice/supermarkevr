@@ -96,7 +96,10 @@ nécessaires.
 | Regarder | Souris (capturée) — sinon **clic maintenu + glisser** |
 | Interagir / scanner / frapper | Clic gauche |
 | Prendre / lancer un objet | `E` pour prendre / lâcher, `F` pour lancer |
-| Construire / déplacer une gondole | `B` puis clic ; `R` pour tourner ; `Échap` pour quitter |
+| Prendre / reposer un produit | Clic sur un produit du rayon ; gâchette / clic avec le produit en main près d'une gondole |
+| Construire / déplacer / supprimer un meuble | `B` puis clic ; `R` pour tourner ; `Échap` pour quitter |
+| Choisir gondole, mobilier ou déco | Terminal → **CONSTRUCTION** → catalogue (9 choix) |
+| Supprimer un meuble acheté | Terminal → **SUPPRIMER** puis clic : **80 %** du prix remboursé |
 | Tourner le panneau OUVERT/FERMÉ | `O` (ou visez-le et cliquez) |
 | Couper le son | `M` |
 
@@ -112,7 +115,8 @@ Un clic sans déplacement reste une interaction.
 | Tourner | Stick droit (rotation par crans) |
 | Interagir / scanner / frapper / placer | Gâchette |
 | Prendre / lâcher / lancer un objet | Poignée (grip) |
-| Construire / tourner une gondole | Terminal (bouton CONSTRUCTION, TOURNER) |
+| Prendre / reposer un produit | Gâchette sur un produit du rayon ; gâchette avec le produit près d'une gondole |
+| Construire / tourner / supprimer | Terminal (boutons CONSTRUCTION, TOURNER, SUPPRIMER) |
 | Commander / changer de jour | Viser le terminal et appuyer sur la gâchette |
 
 ---
@@ -125,10 +129,15 @@ Un clic sans déplacement reste une interaction.
    livraison au fond du magasin.
 3. **Prenez la caisse** (poignée / `E`) : la physique la suit. **Approchez-la
    d'une étagère** puis appuyez sur la gâchette / cliquez pour la vider en
-   rayon. Vous pouvez aussi pousser ou lancer les objets libres.
-4. **Construisez** : `B` sur PC (ou terminal → CONSTRUCTION) affiche un
-   emplacement fantôme au sol. Visez, tournez avec `R`, puis cliquez pour
-   placer une gondole (ou visez une gondole existante pour la déplacer).
+   rayon. Vous pouvez aussi prendre un produit exposé et le reposer sur une
+   gondole, pousser ou lancer les objets libres. Un objet lancé assez fort
+   renverse les clients (ragdoll) !
+4. **Construisez et décorez** : `B` sur PC (ou terminal → CONSTRUCTION) ouvre
+   le catalogue : gondole standard, **premium** (24 places), **vitrine
+   fraîcheur** (18 places), plante, tapis, banc, chevalet promo, comptoir
+   d'appoint et caddie déco. Visez, tournez avec `R`, puis cliquez pour
+   placer, déplacer ou supprimer. Toute suppression d'un meuble acheté
+   rembourse **80 %** de son prix ; les gondoles de départ ne rapportent rien.
 5. **Encaissez** : les clients se placent en file. Scannez chaque article posé
    sur le comptoir, choisissez **CARTE** (montant exact, refusé si supérieur au
    total) ou **ESPÈCES** (billets 10/5/1 et pièces 10c/5c/1c, avec rendu).

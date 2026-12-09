@@ -217,6 +217,19 @@ export class Customer {
     this.scannedAtExit = false;
     this.lastZ = this.group.position.z;
     this.stunTimer = 0;
+    this.hitCooldown = 0;
+    this.ragdoll = false;
+    this.ragdollAngle = 0;
+    this.ragdollVel = 0;
+    this.ragdollSign = 1;
+    this.ragdollPhase = 'fall';
+    this.ragdollTime = 0;
+    this.ragdollDownTime = 0;
+    this.ragdollSpin = 0;
+    this.ragdollSlide = { x: 0, z: 0 };
+    this.prevState = null;
+    this.prevPath = null;
+    this.prevOnArrive = null;
     this.refusedCount = 0;
     this.blinkCountdown = 1.5 + Math.random() * 3;
     this.blinkAnim = 0;
@@ -239,6 +252,12 @@ export class Customer {
     const g = this.group;
     let moving = false;
 
+    if (this.hitCooldown > 0) this.hitCooldown -= dt;
+    if (this.ragdoll) {
+      this.updateRagdoll(dt);
+      return;
+    }
+
     if (this.stunTimer > 0) {
       this.stunTimer -= dt;
     } else if (this.path.length > 0) {
@@ -258,7 +277,7 @@ export class Customer {
         const step = Math.min(dist, this.speed * dt);
         g.position.x += (dx / dist) * step;
         g.position.z += (dz / dist) * step;
-        this.game.resolveCircle(g.position, 0.34);
+        this.game.resolveCircle(g.position, 0.34, { allowDoor: true });
         const targetYaw = Math.atan2(dx, dz);
         g.rotation.y = lerpAngle(g.rotation.y, targetYaw, 1 - Math.exp(-10 * dt));
         this.walkPhase += dt * (this.thief ? 14 : 8.5);
@@ -373,9 +392,11 @@ export class Customer {
   }
 
   arriveAtShelf() {
+    this.pruneTargets();
     const shelf = this.targetShelves[0];
     if (!shelf) {
-      this.goToQueue();
+      if (this.items.length > 0) this.goToQueue();
+      else this.leaveAngry(true);
       return;
     }
     this.currentRow = shelf.slot.z < -3 ? 0 : 1;
@@ -383,6 +404,12 @@ export class Customer {
     this.browseTime = 1.1 + Math.random() * 1.2;
     // face à l'étagère
     this.group.rotation.y = Math.PI;
+  }
+
+  // Une gondole peut être supprimée pendant que des clients la visent.
+  pruneTargets() {
+    if (!this.targetShelves.some((s) => !s || !s.owned)) return;
+    this.targetShelves = this.targetShelves.filter((s) => s && s.owned);
   }
 
   wantsToBuy(shelf) {
@@ -415,8 +442,9 @@ export class Customer {
   }
 
   takeNextProduct() {
+    this.pruneTargets();
     const shelf = this.targetShelves.shift();
-    if (shelf) {
+    if (shelf && shelf.owned) {
       if (this.thief || this.wantsToBuy(shelf)) {
         const product = this.game.takeFromShelf(shelf);
         if (product) {
@@ -450,7 +478,13 @@ export class Customer {
   }
 
   goToNextShelf() {
+    this.pruneTargets();
     const next = this.targetShelves[0];
+    if (!next) {
+      if (this.items.length > 0) this.goToQueue();
+      else this.leaveAngry(true);
+      return;
+    }
     const targetRow = next.slot.z < -3 ? 0 : 1;
     const gap = gapFor(next.slot.x);
     const path = [];
@@ -533,6 +567,155 @@ export class Customer {
     this.inSale = false;
     this.speed = TUNING.thiefSpeed;
     this.exitPath();
+  }
+
+  // -----------------------------------------------------------------------
+  //  Ragdoll : renversé par un objet lancé
+  // -----------------------------------------------------------------------
+  knockDown(velocity) {
+    if (this.ragdoll || this.removeMe) return false;
+    const vx = velocity?.x || 0;
+    const vz = velocity?.z || 0;
+    const speed = Math.hypot(vx, vz);
+    if (speed < 1.5) return false;
+
+    this.ragdoll = true;
+    this.ragdollAngle = 0;
+    this.ragdollVel = 1.6 + Math.min(5.5, speed * 0.65);
+    this.ragdollPhase = 'fall';
+    this.ragdollTime = 0;
+    this.ragdollDownTime = 0;
+    const yaw = this.group.rotation.y;
+    const dot = vx * Math.sin(yaw) + vz * Math.cos(yaw);
+    this.ragdollSign = dot >= 0 ? 1 : -1;
+    this.ragdollSpin = (Math.random() - 0.5) * 2.2;
+    this.ragdollSlide.x = Math.max(-2.6, Math.min(2.6, vx * 0.17));
+    this.ragdollSlide.z = Math.max(-2.6, Math.min(2.6, vz * 0.17));
+
+    this.prevState = this.state;
+    this.prevPath = this.path.map((p) => ({ x: p.x, z: p.z }));
+    this.prevOnArrive = this.onArrive;
+    this.state = 'ragdoll';
+    this.path.length = 0;
+    this.onArrive = null;
+    this.stunTimer = 0;
+    this.hitCooldown = TUNING.ragdollCooldown;
+    this.game.audio.punch();
+    if (!this.caught) {
+      this.game.showToast(
+        this.thief ? 'Le voleur est sonné !' : 'Aïe ! Le client a été percuté…',
+        '#ffb36b',
+        2200,
+      );
+    }
+    return true;
+  }
+
+  updateRagdoll(dt) {
+    this.ragdollTime += dt;
+    const g = this.group;
+
+    if (this.ragdollPhase === 'fall') {
+      this.ragdollVel += 10.5 * dt;
+      this.ragdollAngle += this.ragdollVel * dt;
+      if (this.ragdollAngle >= Math.PI / 2) {
+        this.ragdollAngle = Math.PI / 2;
+        if (Math.abs(this.ragdollVel) > 2.2) {
+          this.ragdollVel *= -0.18;
+        } else {
+          this.ragdollVel = 0;
+          this.ragdollPhase = 'down';
+          this.ragdollDownTime = 0;
+        }
+      }
+    } else if (this.ragdollPhase === 'down') {
+      this.ragdollDownTime += dt;
+      if (this.ragdollDownTime > 1.35) {
+        this.ragdollPhase = 'up';
+        this.ragdollTime = 0;
+      }
+    } else {
+      this.ragdollAngle = Math.max(0, this.ragdollAngle - dt * 4.8);
+      if (this.ragdollAngle <= 0.001) {
+        this.endRagdoll();
+        return;
+      }
+    }
+
+    // glisse au sol puis s'arrête
+    g.position.x += this.ragdollSlide.x * dt;
+    g.position.z += this.ragdollSlide.z * dt;
+    const decay = Math.exp(-3.4 * dt);
+    this.ragdollSlide.x *= decay;
+    this.ragdollSlide.z *= decay;
+    this.game.resolveCircle(g.position, 0.34, { allowDoor: true });
+
+    g.rotation.x = this.ragdollAngle * this.ragdollSign;
+    g.rotation.y += this.ragdollSpin * dt;
+    this.ragdollSpin *= Math.exp(-2.6 * dt);
+
+    const parts = g.userData.parts;
+    if (parts) {
+      const k = this.ragdollPhase === 'fall' ? 1 : 0.3;
+      const flail = Math.sin(this.ragdollTime * 22) * k;
+      parts.leftArm.rotation.x = flail * 0.9;
+      parts.rightArm.rotation.x = -flail * 0.9;
+      parts.leftLeg.rotation.x = -flail * 0.7;
+      parts.rightLeg.rotation.x = flail * 0.7;
+      parts.head.position.y = 1.34;
+      if (parts.eyes) parts.eyes.scale.y = 1;
+    }
+  }
+
+  endRagdoll() {
+    this.ragdoll = false;
+    this.ragdollAngle = 0;
+    this.ragdollTime = 0;
+    const g = this.group;
+    g.rotation.x = 0;
+
+    const parts = g.userData.parts;
+    if (parts) {
+      parts.leftArm.rotation.set(0, 0, 0.12);
+      parts.rightArm.rotation.set(0, 0, -0.12);
+      parts.leftLeg.rotation.x = 0;
+      parts.rightLeg.rotation.x = 0;
+      parts.head.position.y = 1.34;
+      if (parts.eyes) parts.eyes.scale.y = 1;
+    }
+
+    const state =
+      this.prevState && this.prevState !== 'ragdoll' ? this.prevState : 'enter';
+    const interrupted = this.state !== 'ragdoll';
+
+    if (!interrupted) {
+      this.state = state;
+      if (this.prevPath && this.prevPath.length > 0) {
+        this.path = this.prevPath;
+        this.onArrive = this.prevOnArrive;
+      } else {
+        this.path = [];
+        this.onArrive = null;
+      }
+    }
+    this.prevState = null;
+    this.prevPath = null;
+    this.prevOnArrive = null;
+
+    if (interrupted) return;
+
+    if ((state === 'leaving' || state === 'fleeing') && this.path.length === 0) {
+      this.exitPath();
+    } else if (state === 'waiting') {
+      this.waitTime = 0;
+      if (!this.inSale && this.queueIndex >= 0 && this.manager.queue.includes(this)) {
+        const slot = this.manager.queueSlot(this.queueIndex);
+        this.state = 'toQueue';
+        this.setPath([slot], () => this.arriveInQueue());
+      }
+    } else if (state === 'browse') {
+      this.browseTime = Math.max(0.6, this.browseTime);
+    }
   }
 
   exitPath() {

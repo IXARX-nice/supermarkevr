@@ -546,7 +546,7 @@ button.secondary:hover {
           </div>
           <div class="feature">
             <span>🏗️</span>
-            <div><b>Construction libre</b><small>Placez et tournez vos gondoles</small></div>
+            <div><b>Construction &amp; déco</b><small>Gondoles premium, mobilier, suppression remboursée à 80 %</small></div>
           </div>
           <div class="feature">
             <span>💳</span>
@@ -566,11 +566,11 @@ button.secondary:hover {
         <div class="controls">
           <div>
             <h3>PC</h3>
-            <p>ZQSD ou WASD (ou flèches) pour marcher, souris pour regarder (ou clic maintenu + glisser), clic gauche pour interagir, E pour prendre / lâcher un objet, F pour lancer, B pour construire, R pour tourner une gondole, O pour le panneau.</p>
+            <p>ZQSD ou WASD (ou flèches) pour marcher, souris pour regarder (ou clic maintenu + glisser), clic gauche pour interagir, E pour prendre / lâcher un objet, F pour lancer, B pour construire. Prenez les produits des rayons et reposez-les avec la gâchette. R pour tourner un meuble, O pour le panneau. Suppression : 80 % du prix remboursé.</p>
           </div>
           <div>
             <h3>VR (Quest / PC VR)</h3>
-            <p>Stick gauche pour marcher, stick droit pour tourner. Gâchette = interagir / placer, poignée = prendre et lancer. Le terminal permet de construire et de tourner les gondoles.</p>
+            <p>Stick gauche pour marcher, stick droit pour tourner. Gâchette = interagir / placer / reposer un produit, poignée = prendre et lancer. Le terminal permet de choisir gondoles, mobilier et décorations, de les placer, les tourner ou les supprimer.</p>
           </div>
         </div>
 
@@ -67219,7 +67219,9 @@ const TUNING = {
   scannerZ: -9.9, // ligne du portique antivol
   scannerStun: 0.85, // le voleur est stoppé par l'alarme
   buildStep: 0.5, // pas de la grille de construction
-  shelfRefund: 0.5,
+  shelfRefund: 0.8, // remboursement à la suppression d'un meuble acheté
+  ragdollSpeed: 3.2, // vitesse minimale d'un objet pour renverser un client
+  ragdollCooldown: 2.2,
   securityBonus: 12,
   scanRange: 0.95,
   punchRange: 1.25,
@@ -67258,12 +67260,137 @@ const COUNTER = {
 };
 
 const SHELF = {
+  id: 'shelf_standard',
+  name: 'Gondole standard',
+  kind: 'shelf',
+  style: 'standard',
+  description: '12 emplacements',
+  price: 140,
   width: 2.4,
   height: 2.35,
   depth: 0.82,
   capacity: 12,
   tiers: 3,
+  cols: 4,
+  tagY: 1.7,
 };
+
+// Meilleures gondoles et mobilier de décoration plaçables.
+const SHELF_VARIANTS = {
+  standard: SHELF,
+  premium: {
+    ...SHELF,
+    id: 'shelf_premium',
+    name: 'Gondole premium',
+    style: 'premium',
+    description: '24 emplacements',
+    price: 360,
+    width: 2.8,
+    height: 2.75,
+    depth: 0.95,
+    capacity: 24,
+    tiers: 4,
+    cols: 6,
+    tagY: 2.2,
+  },
+  fresh: {
+    ...SHELF,
+    id: 'shelf_fresh',
+    name: 'Vitrine fraîcheur',
+    style: 'fresh',
+    description: '18 emplacements',
+    price: 520,
+    width: 2.8,
+    height: 2.6,
+    depth: 0.95,
+    capacity: 18,
+    tiers: 3,
+    cols: 6,
+    tagY: 1.9,
+  },
+};
+
+const FURNITURE_CATALOG = [
+  SHELF_VARIANTS.standard,
+  SHELF_VARIANTS.premium,
+  SHELF_VARIANTS.fresh,
+  {
+    id: 'deco_plant',
+    name: 'Plante',
+    kind: 'deco',
+    model: 'plant',
+    description: 'Décoration',
+    price: 45,
+    width: 0.75,
+    height: 1.55,
+    depth: 0.75,
+    solid: true,
+  },
+  {
+    id: 'deco_rug',
+    name: 'Tapis',
+    kind: 'deco',
+    model: 'rug',
+    description: 'Décoration',
+    price: 65,
+    width: 2.2,
+    height: 0.03,
+    depth: 1.4,
+    solid: false,
+  },
+  {
+    id: 'deco_bench',
+    name: 'Banc',
+    kind: 'deco',
+    model: 'bench',
+    description: 'Décoration',
+    price: 95,
+    width: 1.7,
+    height: 0.62,
+    depth: 0.58,
+    solid: true,
+  },
+  {
+    id: 'deco_sign',
+    name: 'Chevalet promo',
+    kind: 'deco',
+    model: 'sign',
+    description: 'Décoration',
+    price: 70,
+    width: 0.9,
+    height: 1.35,
+    depth: 0.62,
+    solid: true,
+  },
+  {
+    id: 'deco_counter',
+    name: 'Comptoir d’appoint',
+    kind: 'deco',
+    model: 'counter',
+    description: 'Mobilier',
+    price: 190,
+    width: 1.6,
+    height: 1.05,
+    depth: 0.8,
+    solid: true,
+  },
+  {
+    id: 'deco_cart',
+    name: 'Caddie déco',
+    kind: 'deco',
+    model: 'cart',
+    description: 'Décoration',
+    price: 120,
+    width: 0.75,
+    height: 1.05,
+    depth: 0.95,
+    solid: true,
+  },
+];
+
+const FURNITURE_BY_ID = Object.fromEntries(
+  FURNITURE_CATALOG.map((item) => [item.id, item]),
+);
 
 const SHELF_SLOTS = [
   { x: -5.4, z: -6.2, rot: 0 },
@@ -67896,12 +68023,52 @@ function makeAlertSprite() {
 // ---------------------------------------------------------------------------
 //  Étagère (base visuelle)
 // ---------------------------------------------------------------------------
-function buildShelfMesh({ width, height, depth, tiers }) {
+function buildShelfMesh({ width, height, depth, tiers, style = 'standard' }) {
   const group = new THREE.Group();
 
-  const wood = new THREE.MeshStandardMaterial({ color: '#b98a55', roughness: 0.7 });
-  const woodDark = new THREE.MeshStandardMaterial({ color: '#8a5f34', roughness: 0.75 });
-  const back = new THREE.MeshStandardMaterial({ color: '#d8d2c4', roughness: 0.9 });
+  const palette =
+    style === 'premium'
+      ? {
+          wood: '#6b4326',
+          woodDark: '#3f2515',
+          back: '#2c1c12',
+          accent: '#d4af37',
+          board: '#7a4d2c',
+        }
+      : style === 'fresh'
+        ? {
+            wood: '#e8eef2',
+            woodDark: '#a9c0cc',
+            back: '#dff3f7',
+            accent: '#2e9aa6',
+            board: '#cfe9ef',
+          }
+        : {
+            wood: '#b98a55',
+            woodDark: '#8a5f34',
+            back: '#d8d2c4',
+            accent: '#c9a227',
+            board: '#b98a55',
+          };
+
+  const wood = new THREE.MeshStandardMaterial({
+    color: palette.wood,
+    roughness: style === 'fresh' ? 0.45 : 0.7,
+    metalness: style === 'fresh' ? 0.25 : 0.03,
+  });
+  const woodDark = new THREE.MeshStandardMaterial({
+    color: palette.woodDark,
+    roughness: style === 'fresh' ? 0.4 : 0.75,
+    metalness: style === 'fresh' ? 0.35 : 0.03,
+  });
+  const back = new THREE.MeshStandardMaterial({ color: palette.back, roughness: 0.9 });
+  const accent = new THREE.MeshStandardMaterial({
+    color: palette.accent,
+    roughness: 0.3,
+    metalness: style === 'premium' ? 0.75 : 0.45,
+    emissive: style === 'fresh' ? '#0e4d55' : '#000000',
+    emissiveIntensity: style === 'fresh' ? 0.35 : 0,
+  });
 
   const sideGeo = boxGeo(0.06, height, depth);
   const left = new THREE.Mesh(sideGeo, woodDark);
@@ -67926,13 +68093,24 @@ function buildShelfMesh({ width, height, depth, tiers }) {
   for (let i = 0; i < tiers; i++) {
     const y = 0.55 + i * 0.5;
     tierY.push(y);
-    const board = new THREE.Mesh(boardGeo, wood);
+    const board = new THREE.Mesh(boardGeo, style === 'fresh' ? wood : wood);
     board.position.set(0, y, 0);
     group.add(board);
     // petit rebord avant
-    const lip = new THREE.Mesh(boxGeo(width - 0.12, 0.09, 0.03), woodDark);
+    const lip = new THREE.Mesh(boxGeo(width - 0.12, 0.09, 0.03), style === 'standard' ? woodDark : accent);
     lip.position.set(0, y + 0.06, depth / 2 - 0.03);
     group.add(lip);
+  }
+
+  // signature visuelle de chaque gamme
+  if (style === 'premium') {
+    const crown = new THREE.Mesh(boxGeo(width + 0.08, 0.07, depth + 0.08), accent);
+    crown.position.set(0, height + 0.02, 0);
+    group.add(crown);
+  } else if (style === 'fresh') {
+    const led = new THREE.Mesh(boxGeo(width - 0.2, 0.05, 0.06), accent);
+    led.position.set(0, height - 0.12, depth / 2 - 0.04);
+    group.add(led);
   }
 
   // pieds
@@ -67944,6 +68122,158 @@ function buildShelfMesh({ width, height, depth, tiers }) {
   }
 
   return { group, tierY };
+}
+
+// ---------------------------------------------------------------------------
+//  Mobilier et décoration plaçables
+// ---------------------------------------------------------------------------
+function buildDecoMesh(item) {
+  const g = new THREE.Group();
+  const w = item.width;
+  const d = item.depth;
+  const h = item.height;
+
+  if (item.model === 'plant') {
+    const pot = new THREE.Mesh(
+      new THREE.CylinderGeometry(w * 0.34, w * 0.27, 0.42, 12),
+      new THREE.MeshStandardMaterial({ color: '#b56a4a', roughness: 0.9 }),
+    );
+    pot.position.y = 0.21;
+    g.add(pot);
+    const soil = new THREE.Mesh(
+      new THREE.CylinderGeometry(w * 0.31, w * 0.31, 0.03, 12),
+      new THREE.MeshStandardMaterial({ color: '#3d2a1c', roughness: 1 }),
+    );
+    soil.position.y = 0.43;
+    g.add(soil);
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#3f8a4d', roughness: 1 });
+    for (let i = 0; i < 5; i++) {
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.28 + Math.random() * 0.12, 9, 7), leafMat);
+      const a = (i / 5) * Math.PI * 2;
+      leaf.position.set(Math.cos(a) * 0.16, 0.7 + i * 0.15, Math.sin(a) * 0.16);
+      leaf.scale.set(1, 1.15, 1);
+      g.add(leaf);
+    }
+    return g;
+  }
+
+  if (item.model === 'rug') {
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(w, 0.025, d),
+      new THREE.MeshStandardMaterial({ color: '#7c3aed', roughness: 1 }),
+    );
+    base.position.y = 0.0125;
+    g.add(base);
+    const inner = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.82, 0.03, d * 0.78),
+      new THREE.MeshStandardMaterial({ color: '#a78bfa', roughness: 1 }),
+    );
+    inner.position.y = 0.018;
+    g.add(inner);
+    const lineMat = new THREE.MeshStandardMaterial({ color: '#f5e9ff', roughness: 0.9 });
+    for (const side of [-1, 1]) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(w * 0.74, 0.032, 0.06), lineMat);
+      stripe.position.set(0, 0.02, side * d * 0.32);
+      g.add(stripe);
+    }
+    return g;
+  }
+
+  if (item.model === 'bench') {
+    const wood = new THREE.MeshStandardMaterial({ color: '#8a5f34', roughness: 0.72 });
+    const metal = new THREE.MeshStandardMaterial({ color: '#2f3742', roughness: 0.5, metalness: 0.45 });
+    const seat = new THREE.Mesh(boxGeo(w, 0.08, d), wood);
+    seat.position.y = 0.45;
+    g.add(seat);
+    const back = new THREE.Mesh(boxGeo(w, 0.38, 0.06), wood);
+    back.position.set(0, 0.72, -d / 2 + 0.04);
+    g.add(back);
+    for (const sx of [-1, 1]) {
+      const leg = new THREE.Mesh(boxGeo(0.06, 0.45, d * 0.8), metal);
+      leg.position.set(sx * (w / 2 - 0.08), 0.225, 0);
+      g.add(leg);
+    }
+    return g;
+  }
+
+  if (item.model === 'sign') {
+    const frameMat = new THREE.MeshStandardMaterial({ color: '#8a5f34', roughness: 0.8 });
+    const boardMat = new THREE.MeshStandardMaterial({ color: '#fdfaf1', roughness: 0.85 });
+    const board = new THREE.Mesh(boxGeo(w * 0.82, h * 0.6, 0.05), boardMat);
+    board.position.set(0, h * 0.62, 0);
+    g.add(board);
+    const topBar = new THREE.Mesh(boxGeo(w * 0.9, 0.06, 0.07), frameMat);
+    topBar.position.set(0, h * 0.93, 0);
+    g.add(topBar);
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Mesh(boxGeo(0.07, h * 0.95, 0.07), frameMat);
+      leg.position.set(side * w * 0.36, h * 0.46, 0.08);
+      leg.rotation.x = side * 0.18;
+      g.add(leg);
+    }
+    const label = makeCanvas(512, 256);
+    const lctx = label.getContext('2d');
+    lctx.fillStyle = '#fdfaf1';
+    lctx.fillRect(0, 0, 512, 256);
+    lctx.fillStyle = '#b45309';
+    lctx.font = '900 72px Inter, system-ui, sans-serif';
+    lctx.textAlign = 'center';
+    lctx.textBaseline = 'middle';
+    lctx.fillText('PROMO', 256, 92);
+    lctx.fillStyle = '#27272a';
+    lctx.font = '800 46px Inter, system-ui, sans-serif';
+    lctx.fillText('−20 %', 256, 166);
+    const plate = new THREE.Mesh(
+      new THREE.PlaneGeometry(w * 0.68, h * 0.42),
+      new THREE.MeshStandardMaterial({ map: canvasTexture(label), roughness: 0.8 }),
+    );
+    plate.position.set(0, h * 0.62, 0.031);
+    g.add(plate);
+    return g;
+  }
+
+  if (item.model === 'counter') {
+    const wood = new THREE.MeshStandardMaterial({ color: '#c49a68', roughness: 0.75 });
+    const dark = new THREE.MeshStandardMaterial({ color: '#6b4326', roughness: 0.7 });
+    const base = new THREE.Mesh(boxGeo(w, h * 0.92, d * 0.85), wood);
+    base.position.y = (h * 0.92) / 2;
+    g.add(base);
+    const top = new THREE.Mesh(boxGeo(w + 0.1, 0.07, d), dark);
+    top.position.y = h * 0.94;
+    g.add(top);
+    const band = new THREE.Mesh(boxGeo(w + 0.02, 0.1, 0.03), new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.7 }));
+    band.position.set(0, h * 0.84, d * 0.43);
+    g.add(band);
+    return g;
+  }
+
+  if (item.model === 'cart') {
+    const metal = new THREE.MeshStandardMaterial({ color: '#aeb9c4', roughness: 0.35, metalness: 0.65 });
+    const dark = new THREE.MeshStandardMaterial({ color: '#2a2f36', roughness: 0.6 });
+    const basket = new THREE.Mesh(boxGeo(w * 0.8, h * 0.4, d * 0.9), metal);
+    basket.position.y = h * 0.62;
+    g.add(basket);
+    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 8), dark);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(x * w * 0.28, 0.07, z * d * 0.32);
+      g.add(wheel);
+    }
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, w * 0.7, 6), metal);
+    handle.rotation.z = Math.PI / 2;
+    handle.position.set(0, h * 0.9, d * 0.48);
+    g.add(handle);
+    return g;
+  }
+
+  // repli : simple caisse décorative
+  const fallback = new THREE.Mesh(
+    boxGeo(w, h, d),
+    new THREE.MeshStandardMaterial({ color: '#8a5f34', roughness: 0.85 }),
+  );
+  fallback.position.y = h / 2;
+  g.add(fallback);
+  return g;
 }
 
 
@@ -68012,6 +68342,13 @@ class PhysicsWorld {
     body.position.set(x, y, z);
     body.quaternion.setFromEuler(0, rotY, 0);
     body.aabbNeedsUpdate = true;
+  }
+
+  removeStatic(body) {
+    if (!body) return;
+    const i = this.statics.indexOf(body);
+    if (i >= 0) this.statics.splice(i, 1);
+    this.world.removeBody(body);
   }
 
   addDynamic(mesh, half, mass = 2) {
@@ -69172,8 +69509,10 @@ function drawTerminal(panel, game) {
     align: 'right',
   });
 
-  // commandes produits OU récapitulatif de fin de journée
-  if (game.daySummary) {
+  // catalogue de construction, commandes produits ou récapitulatif
+  if (game.buildMode) {
+    drawBuildCatalog(panel, game);
+  } else if (game.daySummary) {
     ctx.fillStyle = UI.panel;
     roundRect(ctx, 24, 148, 640, 520, 18);
     ctx.fill();
@@ -69255,7 +69594,8 @@ function drawTerminal(panel, game) {
   }
   panel.text('GESTION', rx, 126, { size: 24, color: UI.muted });
 
-  const owned = game.shelves.filter((s) => s.owned).length;
+  const owned = game.shelves.filter((s) => s.owned).length + game.furniture.length;
+  const cheapest = Math.min(...FURNITURE_CATALOG.map((item) => item.price));
   panel.button({
     id: 'build-mode',
     x: rx,
@@ -69263,9 +69603,8 @@ function drawTerminal(panel, game) {
     w: W - rx - 24,
     h: 120,
     label: '＋ CONSTRUCTION',
-    sub: `${owned} installées · ${money(TUNING.shelfCost)} / gondole`,
+    sub: `${owned} meubles · dès ${money(cheapest)}`,
     color: '#244a3b',
-    disabled: game.money < TUNING.shelfCost,
     onClick: () => game.toggleBuildMode(),
     fontSize: 27,
   });
@@ -69328,41 +69667,121 @@ function drawTerminal(panel, game) {
 }
 
 // ---------------------------------------------------------------------------
-//  Colonne "construction" du terminal
+//  Catalogue et colonne "construction" du terminal
 // ---------------------------------------------------------------------------
+function drawBuildCatalog(panel, game) {
+  panel.text('CATALOGUE — CLIQUEZ POUR CHOISIR', 26, 126, {
+    size: 24,
+    color: UI.muted,
+  });
+
+  const startX = 24;
+  const startY = 148;
+  const cols = 3;
+  const gap = 10;
+  const cellW = 202;
+  const cellH = 142;
+
+  FURNITURE_CATALOG.forEach((item, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x = startX + col * (cellW + gap);
+    const y = startY + row * (cellH + gap);
+    const selected = game.buildItem?.id === item.id;
+    const isShelf = item.kind === 'shelf';
+    panel.button({
+      id: `catalog-${item.id}`,
+      x,
+      y,
+      w: cellW,
+      h: cellH,
+      label: item.name,
+      sub: `${money(item.price)} · ${isShelf ? `${item.capacity} pl.` : item.description}`,
+      color: selected ? '#2b4a68' : isShelf ? '#1e3a30' : '#2c2740',
+      textColor: selected ? '#ffffff' : UI.text,
+      fontSize: isShelf ? 18 : 16,
+      onClick: () => game.selectBuildItem(item.id),
+    });
+    if (selected) {
+      roundRect(panel.ctx, x - 3, y - 3, cellW + 6, cellH + 6, 14);
+      panel.ctx.strokeStyle = UI.amber;
+      panel.ctx.lineWidth = 3;
+      panel.ctx.stroke();
+    }
+  });
+
+  panel.text(
+    'Les gondoles se réapprovisionnent ; les décors se placent librement.',
+    26,
+    630,
+    { size: 17, color: '#6e7f99', bold: false },
+  );
+}
+
 function drawBuildPanel(panel, game, rx, W, H) {
   const width = W - rx - 24;
+  const item = game.buildItem || FURNITURE_CATALOG[0];
   panel.text('CONSTRUCTION', rx, 126, { size: 26, color: UI.amber });
 
-  roundRect(panel.ctx, rx, 146, width, 124, 14);
+  roundRect(panel.ctx, rx, 146, width, 128, 14);
   panel.ctx.fillStyle = 'rgba(255,191,77,0.10)';
   panel.ctx.fill();
   panel.ctx.strokeStyle = 'rgba(255,191,77,0.35)';
   panel.ctx.lineWidth = 2;
   panel.ctx.stroke();
-  panel.text('Visez le sol', rx + 16, 182, { size: 22, color: UI.text });
-  panel.text('Clic / gâchette : poser', rx + 16, 214, { size: 19, color: UI.muted, bold: false });
-  panel.text('R : tourner de 90°', rx + 16, 242, { size: 19, color: UI.muted, bold: false });
-
-  if (game.movingShelf) {
-    panel.text('DÉPLACEMENT EN COURS', rx, 292, { size: 19, color: UI.amber });
+  panel.text(item.name, rx + 16, 176, { size: 22, color: UI.text });
+  panel.text(
+    `${money(item.price)} · ${item.kind === 'shelf' ? `${item.capacity} emplacements` : item.description}`,
+    rx + 16,
+    204,
+    { size: 18, color: UI.muted, bold: false },
+  );
+  if (game.buildDelete) {
+    panel.text(
+      game.deleteTarget
+        ? `Cible : ${game.deleteTarget.catalog.name}`
+        : 'Visez un meuble à supprimer',
+      rx + 16,
+      232,
+      { size: 17, color: game.deleteTarget ? UI.red : UI.muted, bold: false },
+    );
+    const refund = game.deleteTarget
+      ? Math.round((game.deleteTarget.paidPrice || 0) * TUNING.shelfRefund * 100) / 100
+      : 0;
+    panel.text(
+      refund > 0
+        ? `Remboursement +${money(refund)}`
+        : game.deleteTarget
+          ? 'Aucun remboursement (meuble de départ)'
+          : 'Remboursement : 80 % du prix payé',
+      rx + 16,
+      256,
+      { size: 17, color: refund > 0 ? UI.green : UI.amber, bold: false },
+    );
   } else {
-    panel.text(`Coût : ${money(TUNING.shelfCost)} / gondole`, rx, 292, {
-      size: 19,
-      color: game.money >= TUNING.shelfCost ? UI.green : UI.red,
+    panel.text(
+      game.movingShelf ? 'Déplacement en cours' : 'Clic dans le monde pour placer',
+      rx + 16,
+      232,
+      { size: 17, color: game.movingShelf ? UI.amber : UI.muted, bold: false },
+    );
+    panel.text('Suppression : 80 % remboursé', rx + 16, 256, {
+      size: 17,
+      color: UI.muted,
+      bold: false,
     });
   }
 
   panel.button({
     id: 'build-rotate',
     x: rx,
-    y: 312,
+    y: 284,
     w: width,
-    h: 86,
+    h: 74,
     label: '↻ TOURNER 90°',
     color: '#2b3f6b',
     textColor: '#cfe6ff',
-    fontSize: 24,
+    fontSize: 22,
     align: 'center',
     onClick: () => game.buildRotate(),
   });
@@ -69370,37 +69789,57 @@ function drawBuildPanel(panel, game, rx, W, H) {
   panel.button({
     id: 'build-place',
     x: rx,
-    y: 408,
+    y: 366,
     w: width,
-    h: 86,
+    h: 74,
     label: game.movingShelf ? 'POSER ICI' : 'PLACER ICI',
-    color: game.buildValid ? '#1c6f4c' : '#1a2334',
-    textColor: game.buildValid ? '#ffffff' : '#5d6c82',
-    fontSize: 26,
+    color: game.buildDelete ? '#1a2334' : game.buildValid ? '#1c6f4c' : '#1a2334',
+    textColor: game.buildValid && !game.buildDelete ? '#ffffff' : '#5d6c82',
+    disabled: game.buildDelete || !game.buildValid,
+    fontSize: 24,
     align: 'center',
     onClick: () => game.buildPlaceHere(),
   });
 
   panel.button({
-    id: 'build-exit',
+    id: 'build-delete',
     x: rx,
-    y: 504,
+    y: 448,
     w: width,
-    h: 86,
-    label: game.movingShelf ? 'ANNULER' : 'QUITTER',
-    color: '#3a2230',
-    textColor: UI.red,
-    fontSize: 24,
+    h: 74,
+    label: game.buildDelete ? 'QUITTER LA SUPPRESSION' : 'SUPPRIMER (80 %)',
+    color: game.buildDelete ? '#7a2331' : '#3a2230',
+    textColor: game.buildDelete ? '#ffffff' : UI.red,
+    fontSize: 18,
     align: 'center',
-    onClick: () => game.toggleBuildMode(false),
+    onClick: () => game.toggleBuildDelete(),
   });
 
-  panel.text('Les gondoles se placent librement,', rx, 624, {
-    size: 17,
+  panel.button({
+    id: 'build-exit',
+    x: rx,
+    y: 530,
+    w: width,
+    h: 74,
+    label: game.movingShelf ? 'ANNULER LE DÉPLACEMENT' : 'QUITTER',
+    color: '#3a2230',
+    textColor: UI.red,
+    fontSize: game.movingShelf ? 16 : 22,
+    align: 'center',
+    onClick: () =>
+      game.movingShelf ? game.cancelMoveShelf() : game.toggleBuildMode(false),
+  });
+
+  panel.text('R : tourner · clic/gâchette : poser', rx, 634, {
+    size: 16,
     color: '#6e7f99',
     bold: false,
   });
-  panel.text('au pas de 0,5 m.', rx, 650, { size: 17, color: '#6e7f99', bold: false });
+  panel.text('Visez un meuble pour le déplacer.', rx, 658, {
+    size: 16,
+    color: '#6e7f99',
+    bold: false,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -69424,9 +69863,15 @@ function drawShelfTag(panel, shelf) {
       color: UI.muted,
       align: 'center',
     });
-    panel.text('Portez une caisse ici', W / 2, 92, {
-      size: 19,
+    panel.text('Portez une caisse ici', W / 2, 96, {
+      size: 20,
       color: '#6e7f99',
+      align: 'center',
+      bold: false,
+    });
+    panel.text('ou un produit à la main + gâchette', W / 2, 126, {
+      size: 17,
+      color: '#56657a',
       align: 'center',
       bold: false,
     });
@@ -69442,6 +69887,11 @@ function drawShelfTag(panel, shelf) {
     size: 27,
     color: shelf.product.color,
   });
+  panel.text(shelf.catalog.name, W - 24, 36, {
+    size: 15,
+    color: '#6e7f99',
+    align: 'right',
+  });
 
   const priceText = money(shelf.price);
   const priceSize = priceText.length > 16 ? 30 : priceText.length > 12 ? 38 : 52;
@@ -69455,28 +69905,33 @@ function drawShelfTag(panel, shelf) {
   panel.button({
     id: `price-${shelf.id}`,
     x: 24,
-    y: 176,
+    y: 174,
     w: W - 48,
-    h: 56,
+    h: 54,
     label: 'MODIFIER LE PRIX',
     color: '#0f3f3b',
     textColor: '#7ff0dd',
-    fontSize: 24,
+    fontSize: 23,
     align: 'center',
     onClick: () => shelf.openPriceEditor(),
   });
-  panel.text('Prix libre — montant exact, sans limite.', 24, 268, {
-    size: 18,
+  panel.text('Cliquez sur un produit pour le prendre.', 24, 258, {
+    size: 17,
     color: '#6e7f99',
     bold: false,
   });
-  panel.text('Exemple : 1,46 ou 95786566,56', 24, 296, {
+  panel.text('Gâchette avec un produit : le reposer.', 24, 286, {
+    size: 17,
+    color: '#6e7f99',
+    bold: false,
+  });
+  panel.text('Prix libre — les clients jugent en secret.', 24, 318, {
     size: 17,
     color: '#56657a',
     bold: false,
   });
-  panel.text('Les clients jugent le prix en secret.', 24, 334, {
-    size: 17,
+  panel.text('Exemple : 1,46 ou 95786566,56', 24, 348, {
+    size: 16,
     color: '#56657a',
     bold: false,
   });
@@ -69947,9 +70402,10 @@ function drawHelp(panel) {
   const lines = [
     ['1. OUVREZ', 'tournez le panneau à l’entrée.', '#0f766e'],
     ['2. COMMANDEZ & PORTEZ', 'les caisses : poignée, puis lancez !', '#b45309'],
-    ['3. CONSTRUISEZ', 'B (PC) ou terminal : placez les gondoles.', '#1d4ed8'],
-    ['4. ENCAISSEZ', 'carte ou espèces, avec rendu de monnaie.', '#7c3aed'],
-    ['5. PORTIQUE ANTIVOL', 'il scanne les articles à la sortie.', '#be123c'],
+    ['3. PRENEZ & REPOSEZ', 'produits des rayons, remettez-les en place.', '#0f766e'],
+    ['4. CONSTRUISEZ & DÉCOREZ', 'gondoles, plantes, bancs… supprimez = 80 % rendu.', '#1d4ed8'],
+    ['5. ENCAISSEZ', 'carte ou espèces, avec rendu de monnaie.', '#7c3aed'],
+    ['6. PORTIQUE ANTIVOL', 'il scanne les articles à la sortie.', '#be123c'],
   ];
   let y = 118;
   for (const [title, sub, color] of lines) {
@@ -70360,6 +70816,19 @@ class Customer {
     this.scannedAtExit = false;
     this.lastZ = this.group.position.z;
     this.stunTimer = 0;
+    this.hitCooldown = 0;
+    this.ragdoll = false;
+    this.ragdollAngle = 0;
+    this.ragdollVel = 0;
+    this.ragdollSign = 1;
+    this.ragdollPhase = 'fall';
+    this.ragdollTime = 0;
+    this.ragdollDownTime = 0;
+    this.ragdollSpin = 0;
+    this.ragdollSlide = { x: 0, z: 0 };
+    this.prevState = null;
+    this.prevPath = null;
+    this.prevOnArrive = null;
     this.refusedCount = 0;
     this.blinkCountdown = 1.5 + Math.random() * 3;
     this.blinkAnim = 0;
@@ -70382,6 +70851,12 @@ class Customer {
     const g = this.group;
     let moving = false;
 
+    if (this.hitCooldown > 0) this.hitCooldown -= dt;
+    if (this.ragdoll) {
+      this.updateRagdoll(dt);
+      return;
+    }
+
     if (this.stunTimer > 0) {
       this.stunTimer -= dt;
     } else if (this.path.length > 0) {
@@ -70401,7 +70876,7 @@ class Customer {
         const step = Math.min(dist, this.speed * dt);
         g.position.x += (dx / dist) * step;
         g.position.z += (dz / dist) * step;
-        this.game.resolveCircle(g.position, 0.34);
+        this.game.resolveCircle(g.position, 0.34, { allowDoor: true });
         const targetYaw = Math.atan2(dx, dz);
         g.rotation.y = lerpAngle(g.rotation.y, targetYaw, 1 - Math.exp(-10 * dt));
         this.walkPhase += dt * (this.thief ? 14 : 8.5);
@@ -70516,9 +70991,11 @@ class Customer {
   }
 
   arriveAtShelf() {
+    this.pruneTargets();
     const shelf = this.targetShelves[0];
     if (!shelf) {
-      this.goToQueue();
+      if (this.items.length > 0) this.goToQueue();
+      else this.leaveAngry(true);
       return;
     }
     this.currentRow = shelf.slot.z < -3 ? 0 : 1;
@@ -70526,6 +71003,12 @@ class Customer {
     this.browseTime = 1.1 + Math.random() * 1.2;
     // face à l'étagère
     this.group.rotation.y = Math.PI;
+  }
+
+  // Une gondole peut être supprimée pendant que des clients la visent.
+  pruneTargets() {
+    if (!this.targetShelves.some((s) => !s || !s.owned)) return;
+    this.targetShelves = this.targetShelves.filter((s) => s && s.owned);
   }
 
   wantsToBuy(shelf) {
@@ -70558,8 +71041,9 @@ class Customer {
   }
 
   takeNextProduct() {
+    this.pruneTargets();
     const shelf = this.targetShelves.shift();
-    if (shelf) {
+    if (shelf && shelf.owned) {
       if (this.thief || this.wantsToBuy(shelf)) {
         const product = this.game.takeFromShelf(shelf);
         if (product) {
@@ -70593,7 +71077,13 @@ class Customer {
   }
 
   goToNextShelf() {
+    this.pruneTargets();
     const next = this.targetShelves[0];
+    if (!next) {
+      if (this.items.length > 0) this.goToQueue();
+      else this.leaveAngry(true);
+      return;
+    }
     const targetRow = next.slot.z < -3 ? 0 : 1;
     const gap = gapFor(next.slot.x);
     const path = [];
@@ -70678,6 +71168,155 @@ class Customer {
     this.exitPath();
   }
 
+  // -----------------------------------------------------------------------
+  //  Ragdoll : renversé par un objet lancé
+  // -----------------------------------------------------------------------
+  knockDown(velocity) {
+    if (this.ragdoll || this.removeMe) return false;
+    const vx = velocity?.x || 0;
+    const vz = velocity?.z || 0;
+    const speed = Math.hypot(vx, vz);
+    if (speed < 1.5) return false;
+
+    this.ragdoll = true;
+    this.ragdollAngle = 0;
+    this.ragdollVel = 1.6 + Math.min(5.5, speed * 0.65);
+    this.ragdollPhase = 'fall';
+    this.ragdollTime = 0;
+    this.ragdollDownTime = 0;
+    const yaw = this.group.rotation.y;
+    const dot = vx * Math.sin(yaw) + vz * Math.cos(yaw);
+    this.ragdollSign = dot >= 0 ? 1 : -1;
+    this.ragdollSpin = (Math.random() - 0.5) * 2.2;
+    this.ragdollSlide.x = Math.max(-2.6, Math.min(2.6, vx * 0.17));
+    this.ragdollSlide.z = Math.max(-2.6, Math.min(2.6, vz * 0.17));
+
+    this.prevState = this.state;
+    this.prevPath = this.path.map((p) => ({ x: p.x, z: p.z }));
+    this.prevOnArrive = this.onArrive;
+    this.state = 'ragdoll';
+    this.path.length = 0;
+    this.onArrive = null;
+    this.stunTimer = 0;
+    this.hitCooldown = TUNING.ragdollCooldown;
+    this.game.audio.punch();
+    if (!this.caught) {
+      this.game.showToast(
+        this.thief ? 'Le voleur est sonné !' : 'Aïe ! Le client a été percuté…',
+        '#ffb36b',
+        2200,
+      );
+    }
+    return true;
+  }
+
+  updateRagdoll(dt) {
+    this.ragdollTime += dt;
+    const g = this.group;
+
+    if (this.ragdollPhase === 'fall') {
+      this.ragdollVel += 10.5 * dt;
+      this.ragdollAngle += this.ragdollVel * dt;
+      if (this.ragdollAngle >= Math.PI / 2) {
+        this.ragdollAngle = Math.PI / 2;
+        if (Math.abs(this.ragdollVel) > 2.2) {
+          this.ragdollVel *= -0.18;
+        } else {
+          this.ragdollVel = 0;
+          this.ragdollPhase = 'down';
+          this.ragdollDownTime = 0;
+        }
+      }
+    } else if (this.ragdollPhase === 'down') {
+      this.ragdollDownTime += dt;
+      if (this.ragdollDownTime > 1.35) {
+        this.ragdollPhase = 'up';
+        this.ragdollTime = 0;
+      }
+    } else {
+      this.ragdollAngle = Math.max(0, this.ragdollAngle - dt * 4.8);
+      if (this.ragdollAngle <= 0.001) {
+        this.endRagdoll();
+        return;
+      }
+    }
+
+    // glisse au sol puis s'arrête
+    g.position.x += this.ragdollSlide.x * dt;
+    g.position.z += this.ragdollSlide.z * dt;
+    const decay = Math.exp(-3.4 * dt);
+    this.ragdollSlide.x *= decay;
+    this.ragdollSlide.z *= decay;
+    this.game.resolveCircle(g.position, 0.34, { allowDoor: true });
+
+    g.rotation.x = this.ragdollAngle * this.ragdollSign;
+    g.rotation.y += this.ragdollSpin * dt;
+    this.ragdollSpin *= Math.exp(-2.6 * dt);
+
+    const parts = g.userData.parts;
+    if (parts) {
+      const k = this.ragdollPhase === 'fall' ? 1 : 0.3;
+      const flail = Math.sin(this.ragdollTime * 22) * k;
+      parts.leftArm.rotation.x = flail * 0.9;
+      parts.rightArm.rotation.x = -flail * 0.9;
+      parts.leftLeg.rotation.x = -flail * 0.7;
+      parts.rightLeg.rotation.x = flail * 0.7;
+      parts.head.position.y = 1.34;
+      if (parts.eyes) parts.eyes.scale.y = 1;
+    }
+  }
+
+  endRagdoll() {
+    this.ragdoll = false;
+    this.ragdollAngle = 0;
+    this.ragdollTime = 0;
+    const g = this.group;
+    g.rotation.x = 0;
+
+    const parts = g.userData.parts;
+    if (parts) {
+      parts.leftArm.rotation.set(0, 0, 0.12);
+      parts.rightArm.rotation.set(0, 0, -0.12);
+      parts.leftLeg.rotation.x = 0;
+      parts.rightLeg.rotation.x = 0;
+      parts.head.position.y = 1.34;
+      if (parts.eyes) parts.eyes.scale.y = 1;
+    }
+
+    const state =
+      this.prevState && this.prevState !== 'ragdoll' ? this.prevState : 'enter';
+    const interrupted = this.state !== 'ragdoll';
+
+    if (!interrupted) {
+      this.state = state;
+      if (this.prevPath && this.prevPath.length > 0) {
+        this.path = this.prevPath;
+        this.onArrive = this.prevOnArrive;
+      } else {
+        this.path = [];
+        this.onArrive = null;
+      }
+    }
+    this.prevState = null;
+    this.prevPath = null;
+    this.prevOnArrive = null;
+
+    if (interrupted) return;
+
+    if ((state === 'leaving' || state === 'fleeing') && this.path.length === 0) {
+      this.exitPath();
+    } else if (state === 'waiting') {
+      this.waitTime = 0;
+      if (!this.inSale && this.queueIndex >= 0 && this.manager.queue.includes(this)) {
+        const slot = this.manager.queueSlot(this.queueIndex);
+        this.state = 'toQueue';
+        this.setPath([slot], () => this.arriveInQueue());
+      }
+    } else if (state === 'browse') {
+      this.browseTime = Math.max(0.6, this.browseTime);
+    }
+  }
+
   exitPath() {
     const gap = gapFor(this.group.position.x);
     const path = [];
@@ -70746,27 +71385,45 @@ function shelfBackPosterTexture() {
 //  Étagère (état logique + visuel)
 // ---------------------------------------------------------------------------
 class Shelf {
-  constructor(game, index, slot) {
+  constructor(game, slot, catalog = SHELF, options = {}) {
     this.game = game;
-    this.index = index;
     this.slot = slot;
+    this.catalog = catalog;
+    this.kind = 'shelf';
+    this.width = catalog.width;
+    this.height = catalog.height;
+    this.depth = catalog.depth;
+    this.capacity = catalog.capacity;
+    this.tiers = catalog.tiers;
+    this.cols = catalog.cols || 4;
+    this.tagY = catalog.tagY ?? 1.7;
+    this.style = catalog.style || 'standard';
     this.owned = false;
     this.product = null;
     this.stock = 0;
     this.price = 0;
-    this.capacity = SHELF.capacity;
     this.group = null;
     this.boxes = [];
     this.tagPanel = null;
+    this.body = null;
     this.editingPrice = false;
     this.priceBuffer = '';
     this.priceError = '';
-    this.id = `shelf-${index}`;
+    this.paidPrice = options.paidPrice ?? 0;
+    this.starter = !!options.starter;
+    this.id = `shelf-${game.nextPlacedId++}`;
+  }
+
+  columnXs() {
+    const n = Math.max(1, this.cols);
+    if (n === 1) return [0];
+    const usable = this.width - 0.55;
+    return Array.from({ length: n }, (_, i) => -usable / 2 + (usable * i) / (n - 1));
   }
 
   install() {
     if (this.owned) return;
-    const mesh = buildShelfMesh(SHELF);
+    const mesh = buildShelfMesh(this.catalog);
     this.group = mesh.group;
     this.group.position.set(this.slot.x, 0, this.slot.z);
     this.group.rotation.y = this.slot.rot || 0;
@@ -70776,20 +71433,26 @@ class Shelf {
 
     // affiche promotionnelle au dos de la gondole (visible depuis l'entrée)
     const poster = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.5, 1.0),
+      new THREE.PlaneGeometry(Math.min(1.5, this.width * 0.62), 1.0),
       new THREE.MeshStandardMaterial({ map: shelfBackPosterTexture(), roughness: 0.9 }),
     );
-    poster.position.set(0, 1.45, -SHELF.depth / 2 - 0.022);
+    poster.position.set(0, 1.45, -this.depth / 2 - 0.022);
     poster.rotation.y = Math.PI;
     this.group.add(poster);
 
-    const cols = [-0.87, -0.29, 0.29, 0.87];
-    for (let tier = 0; tier < SHELF.tiers; tier++) {
-      for (let col = 0; col < 4; col++) {
+    const cols = this.columnXs();
+    for (let tier = 0; tier < this.tiers; tier++) {
+      for (let col = 0; col < this.cols; col++) {
         const box = createProductBox(PRODUCTS[0]);
         box.position.set(cols[col], this.tierY[tier] + 0.2, 0.1);
         box.rotation.y = (Math.random() - 0.5) * 0.12;
         box.visible = false;
+        box.userData.interactable = {
+          kind: 'shelfItem',
+          object: box,
+          shelf: this,
+          index: this.boxes.length,
+        };
         this.group.add(box);
         this.boxes.push(box);
       }
@@ -70803,31 +71466,36 @@ class Shelf {
       pixelHeight: 384,
       draw: (ctx, p) => drawShelfTag(p, this),
     });
-    panel.mesh.position.set(0, 1.7, SHELF.depth / 2 + 0.04);
+    panel.mesh.position.set(0, this.tagY, this.depth / 2 + 0.04);
     this.group.add(panel.mesh);
 
     const frame = new THREE.Mesh(
       new THREE.BoxGeometry(0.84, 0.64, 0.02),
       new THREE.MeshStandardMaterial({ color: '#1c2430', roughness: 0.8 }),
     );
-    frame.position.set(0, 1.7, SHELF.depth / 2 + 0.025);
+    frame.position.set(0, this.tagY, this.depth / 2 + 0.025);
     this.group.add(frame);
 
     this.tagPanel = panel;
     this.owned = true;
     this.game.panels.push(panel);
     this.game.addTarget(panel.mesh);
-    if (this.game.refs.slotPads[this.index]) {
-      this.game.refs.slotPads[this.index].visible = false;
+
+    // masque les repères au sol proches de la gondole
+    for (const pad of this.game.refs.slotPads) {
+      if (Math.hypot(pad.position.x - this.slot.x, pad.position.z - this.slot.z) < 1.7) {
+        pad.visible = false;
+      }
     }
+
     if (this.game.physics) {
       this.body = this.game.physics.addStaticBox(
         this.slot.x,
-        SHELF.height / 2,
+        this.height / 2,
         this.slot.z,
-        SHELF.width / 2,
-        SHELF.height / 2,
-        SHELF.depth / 2,
+        this.width / 2,
+        this.height / 2,
+        this.depth / 2,
         this.slot.rot || 0,
       );
     }
@@ -70863,7 +71531,12 @@ class Shelf {
 
   updateVisuals() {
     for (let i = 0; i < this.boxes.length; i++) {
-      this.boxes[i].visible = this.product !== null && i < this.stock;
+      const box = this.boxes[i];
+      const visible = this.product !== null && i < this.stock;
+      box.visible = visible;
+      // Les boîtes invisibles ne doivent pas intercepter le rayon de visée.
+      if (visible) this.game.addTarget(box);
+      else this.game.removeTarget(box);
     }
   }
 
@@ -70942,7 +71615,7 @@ class Shelf {
       this.group.rotation.y = rot;
     }
     if (this.body && this.game.physics) {
-      this.game.physics.moveStatic(this.body, x, SHELF.height / 2, z, rot);
+      this.game.physics.moveStatic(this.body, x, this.height / 2, z, rot);
     }
     if (this.tagPanel) {
       this.tagPanel.mesh.updateMatrixWorld(true);
@@ -70951,6 +71624,91 @@ class Shelf {
 
   redrawTag() {
     if (this.tagPanel) this.tagPanel.redraw();
+  }
+
+  dispose() {
+    if (!this.owned) return;
+    for (const box of this.boxes) this.game.removeTarget(box);
+    if (this.tagPanel) {
+      this.game.removeTarget(this.tagPanel.mesh);
+      const i = this.game.panels.indexOf(this.tagPanel);
+      if (i >= 0) this.game.panels.splice(i, 1);
+      this.tagPanel = null;
+    }
+    if (this.body) {
+      this.game.physics.removeStatic(this.body);
+      this.body = null;
+    }
+    if (this.group?.parent) this.group.parent.remove(this.group);
+    this.group = null;
+    this.owned = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+//  Mobilier de décoration plaçable
+// ---------------------------------------------------------------------------
+class Furniture {
+  constructor(game, slot, catalog, options = {}) {
+    this.game = game;
+    this.slot = slot;
+    this.catalog = catalog;
+    this.kind = 'deco';
+    this.width = catalog.width;
+    this.height = catalog.height;
+    this.depth = catalog.depth;
+    this.owned = false;
+    this.group = null;
+    this.body = null;
+    this.paidPrice = options.paidPrice ?? 0;
+    this.starter = !!options.starter;
+    this.id = `deco-${game.nextPlacedId++}`;
+  }
+
+  install() {
+    if (this.owned) return;
+    const group = buildDecoMesh(this.catalog);
+    group.position.set(this.slot.x, 0, this.slot.z);
+    group.rotation.y = this.slot.rot || 0;
+    group.userData.furnitureRef = this;
+    this.game.scene.add(group);
+    this.group = group;
+    this.owned = true;
+    if (this.catalog.solid && this.game.physics) {
+      this.body = this.game.physics.addStaticBox(
+        this.slot.x,
+        this.height / 2,
+        this.slot.z,
+        this.width / 2,
+        this.height / 2,
+        this.depth / 2,
+        this.slot.rot || 0,
+      );
+    }
+  }
+
+  updateTransform(x, z, rot) {
+    this.slot.x = x;
+    this.slot.z = z;
+    this.slot.rot = rot;
+    if (this.group) {
+      this.group.position.set(x, 0, z);
+      this.group.rotation.y = rot;
+    }
+    if (this.body && this.game.physics) {
+      this.game.physics.moveStatic(this.body, x, this.height / 2, z, rot);
+    }
+  }
+
+  dispose() {
+    if (!this.owned) return;
+    if (this.body) {
+      this.game.physics.removeStatic(this.body);
+      this.body = null;
+    }
+    if (this.group?.parent) this.group.parent.remove(this.group);
+    this.group = null;
+    this.owned = false;
   }
 }
 
@@ -71007,15 +71765,22 @@ class Game {
     this.buildRot = 0;
     this.buildPos = new THREE.Vector3(0, 0, -4);
     this.buildValid = false;
-    this.buildHoverShelf = null;
+    this.buildItem = SHELF;
+    this.buildHoverItem = null;
+    this.buildDelete = false;
+    this.deleteTarget = null;
     this.movingShelf = null;
     this.ghost = null;
+    this.deleteGhost = null;
+    this.ghostKey = '';
     this.buildRaycaster = new THREE.Raycaster();
     this.buildRaycaster.far = 14;
 
     // ces collections doivent exister avant la création des panneaux,
     // car leurs fonctions de dessin lisent déjà l'état du jeu.
     this.shelves = [];
+    this.furniture = [];
+    this.nextPlacedId = 0;
     this.customers = new CustomerManager(this);
 
     this.setupPanels();
@@ -71116,11 +71881,16 @@ class Game {
   }
 
   setupShelves() {
-    this.shelves = SHELF_SLOTS.map((slot, i) => new Shelf(this, i, slot));
+    this.shelves = [];
     const initial = ['cereales', 'lait', 'pain'];
     for (let i = 0; i < 3; i++) {
-      this.shelves[i].install();
-      this.shelves[i].assignProduct(PRODUCT_BY_ID[initial[i]], 12);
+      const shelf = new Shelf(this, SHELF_SLOTS[i], SHELF, {
+        starter: true,
+        paidPrice: 0,
+      });
+      shelf.install();
+      shelf.assignProduct(PRODUCT_BY_ID[initial[i]], 12);
+      this.shelves.push(shelf);
     }
   }
 
@@ -71153,6 +71923,7 @@ class Game {
     const mesh = createProductBox(product, 0.28, 0.34, 0.24);
     mesh.position.copy(position);
     mesh.rotation.y = Math.random() * Math.PI;
+    mesh.userData.product = product;
     mesh.userData.interactable = { kind: 'box', object: mesh, grabMode: 'attach' };
     this.scene.add(mesh);
     this.addTarget(mesh);
@@ -71291,6 +72062,42 @@ class Game {
       if (entry.held) this.physics.syncHeld(entry);
     }
     this.physics.step(dt);
+    this.checkRagdollHits();
+  }
+
+  // Un objet lancé assez vite renverse un client (ragdoll).
+  checkRagdollHits() {
+    for (const entry of this.physics.dynamic) {
+      if (entry.held) continue;
+      const v = entry.body.velocity;
+      const speed = Math.hypot(v.x, v.y, v.z);
+      if (speed < TUNING.ragdollSpeed) continue;
+      const bp = entry.body.position;
+      for (const c of this.customers.customers) {
+        if (c.ragdoll || c.removeMe || c.hitCooldown > 0) continue;
+        const dx = bp.x - c.group.position.x;
+        const dz = bp.z - c.group.position.z;
+        const dy = bp.y - 0.7;
+        const reach = 0.5 + entry.radius;
+        if (dx * dx + dz * dz > reach * reach || Math.abs(dy) > 1.2) continue;
+        c.knockDown({ x: v.x, y: v.y, z: v.z });
+        // l'objet rebondit sur le client
+        entry.body.velocity.x *= -0.22;
+        entry.body.velocity.z *= -0.22;
+        entry.body.velocity.y = Math.abs(entry.body.velocity.y) * 0.5 + 1.6;
+        entry.body.angularVelocity.set(
+          (Math.random() - 0.5) * 6,
+          (Math.random() - 0.5) * 6,
+          (Math.random() - 0.5) * 6,
+        );
+        this.addSparkle(
+          new THREE.Vector3(c.group.position.x, 1.1, c.group.position.z),
+          '#ffd76e',
+          10,
+        );
+        break;
+      }
+    }
   }
 
   updateHandPush(dt) {
@@ -71371,22 +72178,12 @@ class Game {
   }
 
   buyShelf() {
-    const shelf = this.shelves.find((s) => !s.owned);
-    if (!shelf) {
-      this.audio.denied();
-      this.showToast('Toutes les étagères sont déjà installées.', '#ff8a94');
-      return;
-    }
-    if (this.money < TUNING.shelfCost) {
-      this.audio.denied();
-      this.showToast('Pas assez d’argent pour une étagère.', '#ff8a94');
-      return;
-    }
-    this.money -= TUNING.shelfCost;
-    shelf.install();
-    this.audio.buy();
-    this.showToast(`Étagère installée (−${money(TUNING.shelfCost)}).`, '#39e6a0');
-    this.redrawAll();
+    this.toggleBuildMode(true);
+    this.showToast(
+      'Choisissez une gondole ou une décoration dans le catalogue du terminal.',
+      '#9fe7ff',
+      3200,
+    );
   }
 
   spawnCrate(product) {
@@ -71454,6 +72251,76 @@ class Game {
       this.removeCrate(crate);
     }
     this.redrawAll();
+  }
+
+  // Prend un produit exposé sur une gondole (il devient un objet physique).
+  takeProductFromShelf(shelf, box) {
+    if (!shelf || !shelf.owned || !shelf.product || shelf.stock <= 0) return null;
+    if (box && !box.visible) return null;
+    const pos = new THREE.Vector3();
+    if (box) box.getWorldPosition(pos);
+    else pos.set(shelf.slot.x, shelf.tagY ?? 1.4, shelf.slot.z);
+    shelf.removeStock(1);
+    const mesh = this.spawnLooseBox(shelf.product, pos);
+    if (mesh?.userData.physicsEntry) {
+      this.physics.grab(mesh.userData.physicsEntry);
+    }
+    this.audio.pickup();
+    return mesh;
+  }
+
+  // Remet un produit tenu en main sur une gondole proche.
+  tryStoreHeldBox(hand, grab) {
+    if (!grab || grab.mode !== 'attach' || !grab.object) return false;
+    const product = grab.object.userData.product;
+    if (!product) return false;
+
+    const hp = hand.getWorldPosition(new THREE.Vector3());
+    let best = null;
+    let bestDist = 2.45;
+    for (const shelf of this.shelves) {
+      if (!shelf.owned) continue;
+      const dx = shelf.slot.x - hp.x;
+      const dz = shelf.slot.z - hp.z;
+      const d = Math.sqrt(dx * dx + dz * dz);
+      if (d < bestDist) {
+        bestDist = d;
+        best = shelf;
+      }
+    }
+    // Pas de gondole à portée : on laisse le déclencheur faire autre chose.
+    if (!best) return false;
+
+    if (best.product && best.product.id !== product.id) {
+      this.audio.denied();
+      this.showToast(`Cette gondole contient déjà des ${best.product.name}.`, '#ff8a94', 2600);
+      return true;
+    }
+    if (best.stock >= best.capacity) {
+      this.audio.denied();
+      this.showToast('Cette gondole est déjà pleine.', '#ff8a94', 2200);
+      return true;
+    }
+    if (!best.product) best.assignProduct(product, 0);
+    best.addStock(1);
+
+    const object = grab.object;
+    this.player.grabs.delete(hand.index);
+    if (object.parent) object.parent.remove(object);
+    this.removeTarget(object);
+    if (object.userData.physicsEntry) {
+      this.physics.remove(object.userData.physicsEntry);
+    }
+    best.updateVisuals();
+    this.audio.place();
+    this.showToast(`${product.name} remis en rayon.`, '#39e6a0', 2000);
+    this.addSparkle(
+      new THREE.Vector3(best.slot.x, 1.4, best.slot.z + best.depth / 2),
+      product.color,
+      6,
+    );
+    this.redrawAll();
+    return true;
   }
 
   removeCrate(crate) {
@@ -71804,6 +72671,14 @@ class Game {
   punchThief(thief, hand) {
     if (!this.customers.catchThief(thief)) return;
     this.onThiefCaught(thief);
+    const hp = hand ? hand.getWorldPosition(new THREE.Vector3()) : null;
+    if (hp) {
+      thief.knockDown({
+        x: (thief.group.position.x - hp.x) * 4,
+        y: 0,
+        z: (thief.group.position.z - hp.z) * 4,
+      });
+    }
     if (hand) hand.pulse(0.9, 70);
   }
 
@@ -71817,7 +72692,13 @@ class Game {
       return;
     }
 
-    // 1b. mode construction : poser / déplacer une gondole
+    // 1b. produit en main : le remettre sur une gondole proche
+    const held = this.player?.grabs.get(hand.index);
+    if (held && !hover?.panel && this.tryStoreHeldBox(hand, held)) {
+      return;
+    }
+
+    // 1c. mode construction : poser / déplacer / supprimer un meuble
     if (this.buildMode && !hover?.panel) {
       this.buildTrigger(hand);
       return;
@@ -71909,6 +72790,19 @@ class Game {
       this.audio.pickup();
       return { mode: 'attach', object: it.object, interactable: it };
     }
+    if (it.kind === 'shelfItem') {
+      if (this.heldCrate) return null;
+      const shelf = it.shelf;
+      if (!shelf || !shelf.owned || !shelf.product || shelf.stock <= 0) return null;
+      if (it.index !== undefined && it.index >= shelf.stock) return null;
+      const mesh = this.takeProductFromShelf(shelf, it.object);
+      if (!mesh) return null;
+      return {
+        mode: 'attach',
+        object: mesh,
+        interactable: mesh.userData.interactable,
+      };
+    }
     if (it.kind === 'sign') {
       this.beginSignGrab(hand);
       return { mode: 'custom', object: it.object, interactable: it };
@@ -71959,49 +72853,115 @@ class Game {
       this.ensureGhost();
       this.ghost.visible = true;
       this.buildRot = 0;
-      this.buildHoverShelf = null;
+      this.buildHoverItem = null;
+      this.buildDelete = false;
+      this.deleteTarget = null;
       this.buildValid = false;
       this.showToast(
-        'CONSTRUCTION : visez le sol, clic/gâchette pour poser, R pour tourner. Visez une gondole pour la déplacer.',
+        'CONSTRUCTION : choisissez un meuble dans le catalogue, clic/gâchette pour poser, R pour tourner. Visez un meuble pour le déplacer.',
         '#9fe7ff',
         7000,
       );
     } else {
       if (this.movingShelf) {
         this.movingShelf.group.visible = true;
+        if (this.movingShelf.body) this.movingShelf.body.collisionResponse = true;
         this.movingShelf = null;
       }
       if (this.ghost) this.ghost.visible = false;
+      if (this.deleteGhost) this.deleteGhost.visible = false;
+      this.buildDelete = false;
+      this.deleteTarget = null;
+      this.buildHoverItem = null;
+      this.buildValid = false;
     }
     this.audio.click();
     this.redrawTerminal();
   }
 
-  ensureGhost() {
-    if (this.ghost) return;
+  selectBuildItem(id) {
+    const item = FURNITURE_BY_ID[id];
+    if (!item || !this.buildMode || this.movingShelf) return;
+    this.buildItem = item;
+    this.buildDelete = false;
+    this.deleteTarget = null;
+    this.buildRot = 0;
+    this.buildValid = false;
+    this.buildHoverItem = null;
+    this.ensureGhost();
+    if (this.ghost) this.ghost.visible = true;
+    if (this.deleteGhost) this.deleteGhost.visible = false;
+    this.audio.click();
+    this.redrawTerminal();
+  }
+
+  toggleBuildDelete(force) {
+    if (!this.buildMode) return;
+    if (this.movingShelf) {
+      this.audio.denied();
+      this.showToast('Terminez ou annulez le déplacement avant de supprimer.', '#ffd27d', 2600);
+      return;
+    }
+    this.buildDelete = force === undefined ? !this.buildDelete : !!force;
+    this.deleteTarget = null;
+    this.buildHoverItem = null;
+    this.buildValid = false;
+    if (this.ghost) this.ghost.visible = !this.buildDelete;
+    if (this.deleteGhost) this.deleteGhost.visible = false;
+    this.audio.click();
+    this.showToast(
+      this.buildDelete
+        ? 'SUPPRESSION : visez un meuble acheté et cliquez. Remboursement 80 %.'
+        : 'Mode suppression désactivé.',
+      this.buildDelete ? '#ff8a94' : '#9fe7ff',
+      3600,
+    );
+    this.redrawTerminal();
+  }
+
+  makeGhostBox(w, h, d, color) {
     const g = new THREE.Group();
-    const geo = new THREE.BoxGeometry(SHELF.width, SHELF.height, SHELF.depth);
+    const geo = new THREE.BoxGeometry(w, h, d);
     const boxMat = new THREE.MeshStandardMaterial({
-      color: '#39e6a0',
+      color,
       transparent: true,
       opacity: 0.22,
       depthWrite: false,
       roughness: 0.6,
     });
     const box = new THREE.Mesh(geo, boxMat);
-    box.position.y = SHELF.height / 2;
+    box.position.y = h / 2;
     g.add(box);
     const edges = new THREE.LineSegments(
       new THREE.EdgesGeometry(geo),
-      new THREE.LineBasicMaterial({ color: '#39e6a0', transparent: true, opacity: 0.95 }),
+      new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95 }),
     );
-    edges.position.y = SHELF.height / 2;
+    edges.position.y = h / 2;
     g.add(edges);
     g.userData.boxMat = boxMat;
     g.userData.edges = edges;
     g.visible = false;
     this.scene.add(g);
-    this.ghost = g;
+    return g;
+  }
+
+  ensureGhost() {
+    const catalog = this.movingShelf?.catalog || this.buildItem || SHELF;
+    const key = `${catalog.width}|${catalog.height}|${catalog.depth}`;
+    if (this.ghost && this.ghostKey === key) return;
+    if (this.ghost) {
+      this.scene.remove(this.ghost);
+      this.ghost.userData.boxMat.dispose?.();
+      this.ghost.userData.edges.geometry?.dispose?.();
+      this.ghost.userData.edges.material?.dispose?.();
+    }
+    this.ghost = this.makeGhostBox(catalog.width, catalog.height, catalog.depth, '#39e6a0');
+    this.ghostKey = key;
+  }
+
+  ensureDeleteGhost() {
+    if (this.deleteGhost) return;
+    this.deleteGhost = this.makeGhostBox(1, 1, 1, '#ff5d6c');
   }
 
   setGhostTint(state) {
@@ -72011,31 +72971,61 @@ class Game {
     this.ghost.userData.edges.material.color.set(color);
   }
 
+  raycastPlacedItems(origin, dir) {
+    this.buildRaycaster.set(origin, dir);
+    const groups = [];
+    for (const s of this.shelves) {
+      if (s.owned && s.group && s.group.visible) groups.push(s.group);
+    }
+    for (const f of this.furniture) {
+      if (f.owned && f.group && f.group.visible) groups.push(f.group);
+    }
+    if (groups.length === 0) return null;
+    const hits = this.buildRaycaster.intersectObjects(groups, true);
+    if (!hits.length || hits[0].distance > 9) return null;
+    let obj = hits[0].object;
+    while (obj && !obj.userData.shelfRef && !obj.userData.furnitureRef) obj = obj.parent;
+    return obj?.userData.shelfRef || obj?.userData.furnitureRef || null;
+  }
+
   updateBuildAim(origin, dir) {
-    if (!this.buildMode || !this.ghost) return;
+    if (!this.buildMode) return;
+    this.ensureGhost();
+
+    if (this.buildDelete && !this.movingShelf) {
+      this.ensureDeleteGhost();
+      const hit = this.raycastPlacedItems(origin, dir);
+      this.deleteTarget = hit;
+      this.buildHoverItem = null;
+      this.buildValid = !!hit;
+      if (this.ghost) this.ghost.visible = false;
+      if (hit) {
+        this.deleteGhost.visible = true;
+        this.deleteGhost.position.set(hit.slot.x, 0.02, hit.slot.z);
+        this.deleteGhost.rotation.y = hit.slot.rot || 0;
+        this.deleteGhost.scale.set(hit.width, hit.height, hit.depth);
+      } else if (this.deleteGhost) {
+        this.deleteGhost.visible = false;
+      }
+      return;
+    }
+
+    if (this.deleteGhost) this.deleteGhost.visible = false;
+    if (this.ghost) this.ghost.visible = true;
+
     let px = this.buildPos.x;
     let pz = this.buildPos.z;
-    let hitShelf = null;
+    let hitItem = null;
 
     if (!this.movingShelf) {
-      this.buildRaycaster.set(origin, dir);
-      const groups = [];
-      for (const s of this.shelves) {
-        if (s.owned && s.group && s.group.visible) groups.push(s.group);
-      }
-      const hits = this.buildRaycaster.intersectObjects(groups, true);
-      if (hits.length && hits[0].distance < 9) {
-        let obj = hits[0].object;
-        while (obj && !obj.userData.shelfRef) obj = obj.parent;
-        if (obj && obj.userData.shelfRef) {
-          hitShelf = obj.userData.shelfRef;
-          px = hitShelf.slot.x;
-          pz = hitShelf.slot.z;
-        }
+      hitItem = this.raycastPlacedItems(origin, dir);
+      if (hitItem) {
+        px = hitItem.slot.x;
+        pz = hitItem.slot.z;
       }
     }
 
-    if (!hitShelf && dir.y < -0.05) {
+    if (!hitItem && dir.y < -0.05) {
       const t = -origin.y / dir.y;
       if (t > 0 && t < 14) {
         px = snapTo(origin.x + dir.x * t, TUNING.buildStep);
@@ -72044,12 +73034,12 @@ class Game {
     }
 
     this.buildPos.set(px, 0, pz);
-    this.buildHoverShelf = hitShelf;
-    const rot = hitShelf ? hitShelf.slot.rot || 0 : this.buildRot;
+    this.buildHoverItem = hitItem;
+    const rot = hitItem ? hitItem.slot.rot || 0 : this.buildRot;
     this.ghost.position.set(px, 0.02, pz);
     this.ghost.rotation.y = rot;
 
-    if (hitShelf) {
+    if (hitItem) {
       this.buildValid = true;
       this.setGhostTint('move');
     } else {
@@ -72058,17 +73048,24 @@ class Game {
     }
   }
 
-  sheetHalfExtents(rot) {
+  itemHalfExtents(item, rot) {
+    const width = item?.width ?? this.buildItem?.width ?? SHELF.width;
+    const depth = item?.depth ?? this.buildItem?.depth ?? SHELF.depth;
     const c = Math.abs(Math.cos(rot));
     const s = Math.abs(Math.sin(rot));
     return {
-      hx: (c * SHELF.width + s * SHELF.depth) / 2 + 0.05,
-      hz: (s * SHELF.width + c * SHELF.depth) / 2 + 0.05,
+      hx: (c * width + s * depth) / 2 + 0.05,
+      hz: (s * width + c * depth) / 2 + 0.05,
     };
   }
 
-  validatePlacement(x, z, rot, ignoreShelf = null) {
-    const e = this.sheetHalfExtents(rot);
+  sheetHalfExtents(rot, item = null) {
+    return this.itemHalfExtents(item?.catalog || item, rot);
+  }
+
+  validatePlacement(x, z, rot, ignoreItem = null) {
+    const catalog = ignoreItem?.catalog || this.buildItem || SHELF;
+    const e = this.itemHalfExtents(catalog, rot);
     if (x - e.hx < ROOM.minX + 0.25 || x + e.hx > ROOM.maxX - 0.25) return false;
     // on ne bloque pas la porte / le portique
     if (z - e.hz < -8.6) return false;
@@ -72084,11 +73081,18 @@ class Game {
       return false;
     }
 
-    // autres gondoles
+    // autres gondoles et meubles
     for (const s of this.shelves) {
-      if (s === ignoreShelf || !s.owned) continue;
-      const se = this.sheetHalfExtents(s.slot.rot || 0);
+      if (s === ignoreItem || !s.owned) continue;
+      const se = this.itemHalfExtents(s.catalog, s.slot.rot || 0);
       if (overlapAABB(x, z, e.hx, e.hz, s.slot.x, s.slot.z, se.hx, se.hz)) {
+        return false;
+      }
+    }
+    for (const f of this.furniture) {
+      if (f === ignoreItem || !f.owned || !f.catalog.solid) continue;
+      const fe = this.itemHalfExtents(f.catalog, f.slot.rot || 0);
+      if (overlapAABB(x, z, e.hx, e.hz, f.slot.x, f.slot.z, fe.hx, fe.hz)) {
         return false;
       }
     }
@@ -72096,15 +73100,27 @@ class Game {
     // pas sur le joueur
     if (this.player?.rig) {
       const p = this.player.rig.position;
-      if (Math.hypot(x - p.x, z - p.z) < 1.0) return false;
+      const keep = 0.9 + Math.max(e.hx, e.hz) * 0.4;
+      if (Math.hypot(x - p.x, z - p.z) < keep) return false;
     }
     return true;
   }
 
   buildTrigger(hand) {
     if (!this.buildMode) return;
-    if (!this.movingShelf && this.buildHoverShelf) {
-      this.startMoveShelf(this.buildHoverShelf);
+
+    if (this.buildDelete) {
+      if (!this.deleteTarget) {
+        this.audio.denied();
+        this.showToast('Visez une gondole ou une décoration à supprimer.', '#ffd27d', 2200);
+        return;
+      }
+      this.removePlacedItem(this.deleteTarget);
+      return;
+    }
+
+    if (!this.movingShelf && this.buildHoverItem) {
+      this.startMoveShelf(this.buildHoverItem);
       return;
     }
     if (this.movingShelf) {
@@ -72120,47 +73136,129 @@ class Game {
 
   buildPlaceHere() {
     if (!this.buildMode) return;
+    if (this.movingShelf) {
+      if (!this.buildValid) {
+        this.audio.denied();
+        this.showToast('Emplacement invalide.', '#ff8a94', 2200);
+        return;
+      }
+      this.finishMoveShelf();
+      return;
+    }
     if (!this.buildValid) {
       this.audio.denied();
       this.showToast('Emplacement invalide.', '#ff8a94', 2200);
       return;
     }
-    if (this.money < TUNING.shelfCost) {
+    const item = this.buildItem || SHELF;
+    const cost = item.price ?? 0;
+    if (this.money < cost) {
       this.audio.denied();
-      this.showToast(`Il manque ${money(TUNING.shelfCost - this.money)} pour une gondole.`, '#ff8a94', 2600);
+      this.showToast(`Il manque ${money(cost - this.money)} pour ${item.name}.`, '#ff8a94', 2600);
       return;
     }
-    this.money -= TUNING.shelfCost;
-    const shelf = new Shelf(this, this.shelves.length, {
-      x: this.buildPos.x,
-      z: this.buildPos.z,
-      rot: this.buildRot,
-    });
-    this.shelves.push(shelf);
-    shelf.install();
+    this.money -= cost;
+    const slot = { x: this.buildPos.x, z: this.buildPos.z, rot: this.buildRot };
+    let placed;
+    if (item.kind === 'shelf') {
+      placed = new Shelf(this, slot, item, { paidPrice: cost });
+      this.shelves.push(placed);
+    } else {
+      placed = new Furniture(this, slot, item, { paidPrice: cost });
+      this.furniture.push(placed);
+    }
+    placed.install();
     this.audio.buy();
-    this.showToast(`Gondole installée (−${money(TUNING.shelfCost)}).`, '#39e6a0', 2600);
+    this.showToast(`${item.name} installé (−${money(cost)}).`, '#39e6a0', 2600);
+    this.buildValid = false;
     this.redrawAll();
   }
 
-  startMoveShelf(shelf) {
-    if (!shelf || !shelf.owned) return;
-    this.movingShelf = shelf;
-    shelf.group.visible = false;
-    this.buildRot = shelf.slot.rot || 0;
-    this.buildPos.set(shelf.slot.x, 0, shelf.slot.z);
+  startMoveShelf(item) {
+    if (!item || !item.owned) return;
+    this.movingShelf = item;
+    item.group.visible = false;
+    if (item.body) item.body.collisionResponse = false;
+    this.buildRot = item.slot.rot || 0;
+    this.buildPos.set(item.slot.x, 0, item.slot.z);
+    this.buildItem = item.catalog;
+    this.buildDelete = false;
+    this.deleteTarget = null;
+    if (this.deleteGhost) this.deleteGhost.visible = false;
+    this.ensureGhost();
+    if (this.ghost) this.ghost.visible = true;
+    this.buildValid = true;
     this.audio.pickup();
-    this.showToast('Gondole prise. Clic pour la poser, R pour tourner.', '#ffd76e', 4000);
+    this.showToast(
+      `${item.catalog.name} prise. Clic pour la poser, R pour tourner.`,
+      '#ffd76e',
+      4000,
+    );
+    this.redrawTerminal();
   }
 
   finishMoveShelf() {
-    const shelf = this.movingShelf;
-    if (!shelf) return;
-    shelf.updateTransform(this.buildPos.x, this.buildPos.z, this.buildRot);
-    shelf.group.visible = true;
+    const item = this.movingShelf;
+    if (!item) return;
+    item.updateTransform(this.buildPos.x, this.buildPos.z, this.buildRot);
+    item.group.visible = true;
+    if (item.body) item.body.collisionResponse = true;
     this.movingShelf = null;
+    this.buildValid = false;
     this.audio.place();
-    this.showToast('Gondole déplacée.', '#39e6a0', 2200);
+    this.showToast(`${item.catalog.name} déplacé.`, '#39e6a0', 2200);
+    this.redrawAll();
+  }
+
+  cancelMoveShelf() {
+    if (!this.movingShelf) return;
+    this.movingShelf.group.visible = true;
+    if (this.movingShelf.body) this.movingShelf.body.collisionResponse = true;
+    this.movingShelf = null;
+    this.buildValid = false;
+    if (this.ghost) this.ghost.visible = this.buildMode && !this.buildDelete;
+    this.audio.click();
+    this.redrawTerminal();
+  }
+
+  removePlacedItem(item) {
+    if (!item || !item.owned) return;
+    if (this.movingShelf === item) this.cancelMoveShelf();
+    const refund = Math.round((item.paidPrice || 0) * TUNING.shelfRefund * 100) / 100;
+    this.money += refund;
+    item.dispose();
+    if (item.kind === 'shelf') {
+      const i = this.shelves.indexOf(item);
+      if (i >= 0) this.shelves.splice(i, 1);
+    } else {
+      const i = this.furniture.indexOf(item);
+      if (i >= 0) this.furniture.splice(i, 1);
+    }
+    this.deleteTarget = null;
+    this.buildHoverItem = null;
+    this.buildValid = false;
+    if (this.deleteGhost) this.deleteGhost.visible = false;
+    if (item.kind === 'shelf') {
+      for (const c of this.customers.customers) {
+        if (c.targetShelves?.includes(item)) {
+          c.targetShelves = c.targetShelves.filter((s) => s !== item);
+        }
+      }
+    }
+    this.audio.place();
+    if (refund > 0) {
+      this.showToast(
+        `${item.catalog.name} supprimé · remboursement +${money(refund)} (80 %)`,
+        '#39e6a0',
+        3200,
+      );
+    } else {
+      this.showToast(
+        `${item.catalog.name} retiré · meuble de départ, aucun remboursement.`,
+        '#ffd27d',
+        3200,
+      );
+    }
     this.redrawAll();
   }
 
@@ -72173,9 +73271,18 @@ class Game {
   // -----------------------------------------------------------------------
   //  Collisions partagées (joueur et clients)
   // -----------------------------------------------------------------------
-  resolveCircle(pos, radius = 0.3) {
+  resolveCircle(pos, radius = 0.3, opts = {}) {
+    const allowDoor = !!opts.allowDoor;
     pos.x = Math.max(ROOM.minX + radius, Math.min(ROOM.maxX - radius, pos.x));
-    pos.z = Math.max(ROOM.minZ + radius, Math.min(ROOM.maxZ - radius, pos.z));
+
+    // Les clients peuvent franchir la porte vitrée pour entrer/sortir.
+    const doorHalf = DOOR.width / 2 - radius * 0.55;
+    const inDoor = allowDoor && Math.abs(pos.x - DOOR.x) < doorHalf;
+    const minZ = inDoor ? -15.8 : ROOM.minZ + radius;
+    pos.z = Math.max(minZ, Math.min(ROOM.maxZ - radius, pos.z));
+
+    // Inutile de tester le mobilier intérieur quand on est dehors.
+    if (pos.z < ROOM.minZ - 0.2) return;
 
     this.pushOutBox(
       pos,
@@ -72187,8 +73294,13 @@ class Game {
 
     for (const shelf of this.shelves) {
       if (!shelf.owned || shelf === this.movingShelf) continue;
-      const e = this.sheetHalfExtents(shelf.slot.rot || 0);
+      const e = this.itemHalfExtents(shelf.catalog, shelf.slot.rot || 0);
       this.pushOutBox(pos, shelf.slot.x, shelf.slot.z, e.hx - 0.05 + radius, e.hz - 0.05 + radius);
+    }
+    for (const furniture of this.furniture) {
+      if (!furniture.owned || !furniture.catalog.solid || furniture === this.movingShelf) continue;
+      const e = this.itemHalfExtents(furniture.catalog, furniture.slot.rot || 0);
+      this.pushOutBox(pos, furniture.slot.x, furniture.slot.z, e.hx - 0.05 + radius, e.hz - 0.05 + radius);
     }
   }
 

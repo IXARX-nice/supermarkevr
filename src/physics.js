@@ -65,6 +65,13 @@ export class PhysicsWorld {
     body.aabbNeedsUpdate = true;
   }
 
+  removeStatic(body) {
+    if (!body) return;
+    const i = this.statics.indexOf(body);
+    if (i >= 0) this.statics.splice(i, 1);
+    this.world.removeBody(body);
+  }
+
   addDynamic(mesh, half, mass = 2) {
     const body = new CANNON.Body({
       mass,

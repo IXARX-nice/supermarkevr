@@ -317,12 +317,52 @@ export function makeAlertSprite() {
 // ---------------------------------------------------------------------------
 //  Étagère (base visuelle)
 // ---------------------------------------------------------------------------
-export function buildShelfMesh({ width, height, depth, tiers }) {
+export function buildShelfMesh({ width, height, depth, tiers, style = 'standard' }) {
   const group = new THREE.Group();
 
-  const wood = new THREE.MeshStandardMaterial({ color: '#b98a55', roughness: 0.7 });
-  const woodDark = new THREE.MeshStandardMaterial({ color: '#8a5f34', roughness: 0.75 });
-  const back = new THREE.MeshStandardMaterial({ color: '#d8d2c4', roughness: 0.9 });
+  const palette =
+    style === 'premium'
+      ? {
+          wood: '#6b4326',
+          woodDark: '#3f2515',
+          back: '#2c1c12',
+          accent: '#d4af37',
+          board: '#7a4d2c',
+        }
+      : style === 'fresh'
+        ? {
+            wood: '#e8eef2',
+            woodDark: '#a9c0cc',
+            back: '#dff3f7',
+            accent: '#2e9aa6',
+            board: '#cfe9ef',
+          }
+        : {
+            wood: '#b98a55',
+            woodDark: '#8a5f34',
+            back: '#d8d2c4',
+            accent: '#c9a227',
+            board: '#b98a55',
+          };
+
+  const wood = new THREE.MeshStandardMaterial({
+    color: palette.wood,
+    roughness: style === 'fresh' ? 0.45 : 0.7,
+    metalness: style === 'fresh' ? 0.25 : 0.03,
+  });
+  const woodDark = new THREE.MeshStandardMaterial({
+    color: palette.woodDark,
+    roughness: style === 'fresh' ? 0.4 : 0.75,
+    metalness: style === 'fresh' ? 0.35 : 0.03,
+  });
+  const back = new THREE.MeshStandardMaterial({ color: palette.back, roughness: 0.9 });
+  const accent = new THREE.MeshStandardMaterial({
+    color: palette.accent,
+    roughness: 0.3,
+    metalness: style === 'premium' ? 0.75 : 0.45,
+    emissive: style === 'fresh' ? '#0e4d55' : '#000000',
+    emissiveIntensity: style === 'fresh' ? 0.35 : 0,
+  });
 
   const sideGeo = boxGeo(0.06, height, depth);
   const left = new THREE.Mesh(sideGeo, woodDark);
@@ -347,13 +387,24 @@ export function buildShelfMesh({ width, height, depth, tiers }) {
   for (let i = 0; i < tiers; i++) {
     const y = 0.55 + i * 0.5;
     tierY.push(y);
-    const board = new THREE.Mesh(boardGeo, wood);
+    const board = new THREE.Mesh(boardGeo, style === 'fresh' ? wood : wood);
     board.position.set(0, y, 0);
     group.add(board);
     // petit rebord avant
-    const lip = new THREE.Mesh(boxGeo(width - 0.12, 0.09, 0.03), woodDark);
+    const lip = new THREE.Mesh(boxGeo(width - 0.12, 0.09, 0.03), style === 'standard' ? woodDark : accent);
     lip.position.set(0, y + 0.06, depth / 2 - 0.03);
     group.add(lip);
+  }
+
+  // signature visuelle de chaque gamme
+  if (style === 'premium') {
+    const crown = new THREE.Mesh(boxGeo(width + 0.08, 0.07, depth + 0.08), accent);
+    crown.position.set(0, height + 0.02, 0);
+    group.add(crown);
+  } else if (style === 'fresh') {
+    const led = new THREE.Mesh(boxGeo(width - 0.2, 0.05, 0.06), accent);
+    led.position.set(0, height - 0.12, depth / 2 - 0.04);
+    group.add(led);
   }
 
   // pieds
@@ -365,4 +416,156 @@ export function buildShelfMesh({ width, height, depth, tiers }) {
   }
 
   return { group, tierY };
+}
+
+// ---------------------------------------------------------------------------
+//  Mobilier et décoration plaçables
+// ---------------------------------------------------------------------------
+export function buildDecoMesh(item) {
+  const g = new THREE.Group();
+  const w = item.width;
+  const d = item.depth;
+  const h = item.height;
+
+  if (item.model === 'plant') {
+    const pot = new THREE.Mesh(
+      new THREE.CylinderGeometry(w * 0.34, w * 0.27, 0.42, 12),
+      new THREE.MeshStandardMaterial({ color: '#b56a4a', roughness: 0.9 }),
+    );
+    pot.position.y = 0.21;
+    g.add(pot);
+    const soil = new THREE.Mesh(
+      new THREE.CylinderGeometry(w * 0.31, w * 0.31, 0.03, 12),
+      new THREE.MeshStandardMaterial({ color: '#3d2a1c', roughness: 1 }),
+    );
+    soil.position.y = 0.43;
+    g.add(soil);
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#3f8a4d', roughness: 1 });
+    for (let i = 0; i < 5; i++) {
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.28 + Math.random() * 0.12, 9, 7), leafMat);
+      const a = (i / 5) * Math.PI * 2;
+      leaf.position.set(Math.cos(a) * 0.16, 0.7 + i * 0.15, Math.sin(a) * 0.16);
+      leaf.scale.set(1, 1.15, 1);
+      g.add(leaf);
+    }
+    return g;
+  }
+
+  if (item.model === 'rug') {
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(w, 0.025, d),
+      new THREE.MeshStandardMaterial({ color: '#7c3aed', roughness: 1 }),
+    );
+    base.position.y = 0.0125;
+    g.add(base);
+    const inner = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.82, 0.03, d * 0.78),
+      new THREE.MeshStandardMaterial({ color: '#a78bfa', roughness: 1 }),
+    );
+    inner.position.y = 0.018;
+    g.add(inner);
+    const lineMat = new THREE.MeshStandardMaterial({ color: '#f5e9ff', roughness: 0.9 });
+    for (const side of [-1, 1]) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(w * 0.74, 0.032, 0.06), lineMat);
+      stripe.position.set(0, 0.02, side * d * 0.32);
+      g.add(stripe);
+    }
+    return g;
+  }
+
+  if (item.model === 'bench') {
+    const wood = new THREE.MeshStandardMaterial({ color: '#8a5f34', roughness: 0.72 });
+    const metal = new THREE.MeshStandardMaterial({ color: '#2f3742', roughness: 0.5, metalness: 0.45 });
+    const seat = new THREE.Mesh(boxGeo(w, 0.08, d), wood);
+    seat.position.y = 0.45;
+    g.add(seat);
+    const back = new THREE.Mesh(boxGeo(w, 0.38, 0.06), wood);
+    back.position.set(0, 0.72, -d / 2 + 0.04);
+    g.add(back);
+    for (const sx of [-1, 1]) {
+      const leg = new THREE.Mesh(boxGeo(0.06, 0.45, d * 0.8), metal);
+      leg.position.set(sx * (w / 2 - 0.08), 0.225, 0);
+      g.add(leg);
+    }
+    return g;
+  }
+
+  if (item.model === 'sign') {
+    const frameMat = new THREE.MeshStandardMaterial({ color: '#8a5f34', roughness: 0.8 });
+    const boardMat = new THREE.MeshStandardMaterial({ color: '#fdfaf1', roughness: 0.85 });
+    const board = new THREE.Mesh(boxGeo(w * 0.82, h * 0.6, 0.05), boardMat);
+    board.position.set(0, h * 0.62, 0);
+    g.add(board);
+    const topBar = new THREE.Mesh(boxGeo(w * 0.9, 0.06, 0.07), frameMat);
+    topBar.position.set(0, h * 0.93, 0);
+    g.add(topBar);
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Mesh(boxGeo(0.07, h * 0.95, 0.07), frameMat);
+      leg.position.set(side * w * 0.36, h * 0.46, 0.08);
+      leg.rotation.x = side * 0.18;
+      g.add(leg);
+    }
+    const label = makeCanvas(512, 256);
+    const lctx = label.getContext('2d');
+    lctx.fillStyle = '#fdfaf1';
+    lctx.fillRect(0, 0, 512, 256);
+    lctx.fillStyle = '#b45309';
+    lctx.font = '900 72px Inter, system-ui, sans-serif';
+    lctx.textAlign = 'center';
+    lctx.textBaseline = 'middle';
+    lctx.fillText('PROMO', 256, 92);
+    lctx.fillStyle = '#27272a';
+    lctx.font = '800 46px Inter, system-ui, sans-serif';
+    lctx.fillText('−20 %', 256, 166);
+    const plate = new THREE.Mesh(
+      new THREE.PlaneGeometry(w * 0.68, h * 0.42),
+      new THREE.MeshStandardMaterial({ map: canvasTexture(label), roughness: 0.8 }),
+    );
+    plate.position.set(0, h * 0.62, 0.031);
+    g.add(plate);
+    return g;
+  }
+
+  if (item.model === 'counter') {
+    const wood = new THREE.MeshStandardMaterial({ color: '#c49a68', roughness: 0.75 });
+    const dark = new THREE.MeshStandardMaterial({ color: '#6b4326', roughness: 0.7 });
+    const base = new THREE.Mesh(boxGeo(w, h * 0.92, d * 0.85), wood);
+    base.position.y = (h * 0.92) / 2;
+    g.add(base);
+    const top = new THREE.Mesh(boxGeo(w + 0.1, 0.07, d), dark);
+    top.position.y = h * 0.94;
+    g.add(top);
+    const band = new THREE.Mesh(boxGeo(w + 0.02, 0.1, 0.03), new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.7 }));
+    band.position.set(0, h * 0.84, d * 0.43);
+    g.add(band);
+    return g;
+  }
+
+  if (item.model === 'cart') {
+    const metal = new THREE.MeshStandardMaterial({ color: '#aeb9c4', roughness: 0.35, metalness: 0.65 });
+    const dark = new THREE.MeshStandardMaterial({ color: '#2a2f36', roughness: 0.6 });
+    const basket = new THREE.Mesh(boxGeo(w * 0.8, h * 0.4, d * 0.9), metal);
+    basket.position.y = h * 0.62;
+    g.add(basket);
+    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 8), dark);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(x * w * 0.28, 0.07, z * d * 0.32);
+      g.add(wheel);
+    }
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, w * 0.7, 6), metal);
+    handle.rotation.z = Math.PI / 2;
+    handle.position.set(0, h * 0.9, d * 0.48);
+    g.add(handle);
+    return g;
+  }
+
+  // repli : simple caisse décorative
+  const fallback = new THREE.Mesh(
+    boxGeo(w, h, d),
+    new THREE.MeshStandardMaterial({ color: '#8a5f34', roughness: 0.85 }),
+  );
+  fallback.position.y = h / 2;
+  g.add(fallback);
+  return g;
 }

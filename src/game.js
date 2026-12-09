@@ -5,13 +5,22 @@ import {
   TUNING,
   SHELF,
   SHELF_SLOTS,
+  FURNITURE_BY_ID,
+  FURNITURE_CATALOG,
   DELIVERY,
   QUEUE,
   ROOM,
   COUNTER,
+  DOOR,
 } from './config.js';
 import { buildWorld } from './world.js';
-import { buildShelfMesh, createProductBox, createCrate, productMaterials } from './models.js';
+import {
+  buildShelfMesh,
+  buildDecoMesh,
+  createProductBox,
+  createCrate,
+  productMaterials,
+} from './models.js';
 import { CustomerManager } from './customers.js';
 import { PhysicsWorld } from './physics.js';
 import {
@@ -46,27 +55,45 @@ function shelfBackPosterTexture() {
 //  Étagère (état logique + visuel)
 // ---------------------------------------------------------------------------
 class Shelf {
-  constructor(game, index, slot) {
+  constructor(game, slot, catalog = SHELF, options = {}) {
     this.game = game;
-    this.index = index;
     this.slot = slot;
+    this.catalog = catalog;
+    this.kind = 'shelf';
+    this.width = catalog.width;
+    this.height = catalog.height;
+    this.depth = catalog.depth;
+    this.capacity = catalog.capacity;
+    this.tiers = catalog.tiers;
+    this.cols = catalog.cols || 4;
+    this.tagY = catalog.tagY ?? 1.7;
+    this.style = catalog.style || 'standard';
     this.owned = false;
     this.product = null;
     this.stock = 0;
     this.price = 0;
-    this.capacity = SHELF.capacity;
     this.group = null;
     this.boxes = [];
     this.tagPanel = null;
+    this.body = null;
     this.editingPrice = false;
     this.priceBuffer = '';
     this.priceError = '';
-    this.id = `shelf-${index}`;
+    this.paidPrice = options.paidPrice ?? 0;
+    this.starter = !!options.starter;
+    this.id = `shelf-${game.nextPlacedId++}`;
+  }
+
+  columnXs() {
+    const n = Math.max(1, this.cols);
+    if (n === 1) return [0];
+    const usable = this.width - 0.55;
+    return Array.from({ length: n }, (_, i) => -usable / 2 + (usable * i) / (n - 1));
   }
 
   install() {
     if (this.owned) return;
-    const mesh = buildShelfMesh(SHELF);
+    const mesh = buildShelfMesh(this.catalog);
     this.group = mesh.group;
     this.group.position.set(this.slot.x, 0, this.slot.z);
     this.group.rotation.y = this.slot.rot || 0;
@@ -76,20 +103,26 @@ class Shelf {
 
     // affiche promotionnelle au dos de la gondole (visible depuis l'entrée)
     const poster = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.5, 1.0),
+      new THREE.PlaneGeometry(Math.min(1.5, this.width * 0.62), 1.0),
       new THREE.MeshStandardMaterial({ map: shelfBackPosterTexture(), roughness: 0.9 }),
     );
-    poster.position.set(0, 1.45, -SHELF.depth / 2 - 0.022);
+    poster.position.set(0, 1.45, -this.depth / 2 - 0.022);
     poster.rotation.y = Math.PI;
     this.group.add(poster);
 
-    const cols = [-0.87, -0.29, 0.29, 0.87];
-    for (let tier = 0; tier < SHELF.tiers; tier++) {
-      for (let col = 0; col < 4; col++) {
+    const cols = this.columnXs();
+    for (let tier = 0; tier < this.tiers; tier++) {
+      for (let col = 0; col < this.cols; col++) {
         const box = createProductBox(PRODUCTS[0]);
         box.position.set(cols[col], this.tierY[tier] + 0.2, 0.1);
         box.rotation.y = (Math.random() - 0.5) * 0.12;
         box.visible = false;
+        box.userData.interactable = {
+          kind: 'shelfItem',
+          object: box,
+          shelf: this,
+          index: this.boxes.length,
+        };
         this.group.add(box);
         this.boxes.push(box);
       }
@@ -103,31 +136,36 @@ class Shelf {
       pixelHeight: 384,
       draw: (ctx, p) => drawShelfTag(p, this),
     });
-    panel.mesh.position.set(0, 1.7, SHELF.depth / 2 + 0.04);
+    panel.mesh.position.set(0, this.tagY, this.depth / 2 + 0.04);
     this.group.add(panel.mesh);
 
     const frame = new THREE.Mesh(
       new THREE.BoxGeometry(0.84, 0.64, 0.02),
       new THREE.MeshStandardMaterial({ color: '#1c2430', roughness: 0.8 }),
     );
-    frame.position.set(0, 1.7, SHELF.depth / 2 + 0.025);
+    frame.position.set(0, this.tagY, this.depth / 2 + 0.025);
     this.group.add(frame);
 
     this.tagPanel = panel;
     this.owned = true;
     this.game.panels.push(panel);
     this.game.addTarget(panel.mesh);
-    if (this.game.refs.slotPads[this.index]) {
-      this.game.refs.slotPads[this.index].visible = false;
+
+    // masque les repères au sol proches de la gondole
+    for (const pad of this.game.refs.slotPads) {
+      if (Math.hypot(pad.position.x - this.slot.x, pad.position.z - this.slot.z) < 1.7) {
+        pad.visible = false;
+      }
     }
+
     if (this.game.physics) {
       this.body = this.game.physics.addStaticBox(
         this.slot.x,
-        SHELF.height / 2,
+        this.height / 2,
         this.slot.z,
-        SHELF.width / 2,
-        SHELF.height / 2,
-        SHELF.depth / 2,
+        this.width / 2,
+        this.height / 2,
+        this.depth / 2,
         this.slot.rot || 0,
       );
     }
@@ -163,7 +201,12 @@ class Shelf {
 
   updateVisuals() {
     for (let i = 0; i < this.boxes.length; i++) {
-      this.boxes[i].visible = this.product !== null && i < this.stock;
+      const box = this.boxes[i];
+      const visible = this.product !== null && i < this.stock;
+      box.visible = visible;
+      // Les boîtes invisibles ne doivent pas intercepter le rayon de visée.
+      if (visible) this.game.addTarget(box);
+      else this.game.removeTarget(box);
     }
   }
 
@@ -242,7 +285,7 @@ class Shelf {
       this.group.rotation.y = rot;
     }
     if (this.body && this.game.physics) {
-      this.game.physics.moveStatic(this.body, x, SHELF.height / 2, z, rot);
+      this.game.physics.moveStatic(this.body, x, this.height / 2, z, rot);
     }
     if (this.tagPanel) {
       this.tagPanel.mesh.updateMatrixWorld(true);
@@ -251,6 +294,91 @@ class Shelf {
 
   redrawTag() {
     if (this.tagPanel) this.tagPanel.redraw();
+  }
+
+  dispose() {
+    if (!this.owned) return;
+    for (const box of this.boxes) this.game.removeTarget(box);
+    if (this.tagPanel) {
+      this.game.removeTarget(this.tagPanel.mesh);
+      const i = this.game.panels.indexOf(this.tagPanel);
+      if (i >= 0) this.game.panels.splice(i, 1);
+      this.tagPanel = null;
+    }
+    if (this.body) {
+      this.game.physics.removeStatic(this.body);
+      this.body = null;
+    }
+    if (this.group?.parent) this.group.parent.remove(this.group);
+    this.group = null;
+    this.owned = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+//  Mobilier de décoration plaçable
+// ---------------------------------------------------------------------------
+class Furniture {
+  constructor(game, slot, catalog, options = {}) {
+    this.game = game;
+    this.slot = slot;
+    this.catalog = catalog;
+    this.kind = 'deco';
+    this.width = catalog.width;
+    this.height = catalog.height;
+    this.depth = catalog.depth;
+    this.owned = false;
+    this.group = null;
+    this.body = null;
+    this.paidPrice = options.paidPrice ?? 0;
+    this.starter = !!options.starter;
+    this.id = `deco-${game.nextPlacedId++}`;
+  }
+
+  install() {
+    if (this.owned) return;
+    const group = buildDecoMesh(this.catalog);
+    group.position.set(this.slot.x, 0, this.slot.z);
+    group.rotation.y = this.slot.rot || 0;
+    group.userData.furnitureRef = this;
+    this.game.scene.add(group);
+    this.group = group;
+    this.owned = true;
+    if (this.catalog.solid && this.game.physics) {
+      this.body = this.game.physics.addStaticBox(
+        this.slot.x,
+        this.height / 2,
+        this.slot.z,
+        this.width / 2,
+        this.height / 2,
+        this.depth / 2,
+        this.slot.rot || 0,
+      );
+    }
+  }
+
+  updateTransform(x, z, rot) {
+    this.slot.x = x;
+    this.slot.z = z;
+    this.slot.rot = rot;
+    if (this.group) {
+      this.group.position.set(x, 0, z);
+      this.group.rotation.y = rot;
+    }
+    if (this.body && this.game.physics) {
+      this.game.physics.moveStatic(this.body, x, this.height / 2, z, rot);
+    }
+  }
+
+  dispose() {
+    if (!this.owned) return;
+    if (this.body) {
+      this.game.physics.removeStatic(this.body);
+      this.body = null;
+    }
+    if (this.group?.parent) this.group.parent.remove(this.group);
+    this.group = null;
+    this.owned = false;
   }
 }
 
@@ -307,15 +435,22 @@ export class Game {
     this.buildRot = 0;
     this.buildPos = new THREE.Vector3(0, 0, -4);
     this.buildValid = false;
-    this.buildHoverShelf = null;
+    this.buildItem = SHELF;
+    this.buildHoverItem = null;
+    this.buildDelete = false;
+    this.deleteTarget = null;
     this.movingShelf = null;
     this.ghost = null;
+    this.deleteGhost = null;
+    this.ghostKey = '';
     this.buildRaycaster = new THREE.Raycaster();
     this.buildRaycaster.far = 14;
 
     // ces collections doivent exister avant la création des panneaux,
     // car leurs fonctions de dessin lisent déjà l'état du jeu.
     this.shelves = [];
+    this.furniture = [];
+    this.nextPlacedId = 0;
     this.customers = new CustomerManager(this);
 
     this.setupPanels();
@@ -416,11 +551,16 @@ export class Game {
   }
 
   setupShelves() {
-    this.shelves = SHELF_SLOTS.map((slot, i) => new Shelf(this, i, slot));
+    this.shelves = [];
     const initial = ['cereales', 'lait', 'pain'];
     for (let i = 0; i < 3; i++) {
-      this.shelves[i].install();
-      this.shelves[i].assignProduct(PRODUCT_BY_ID[initial[i]], 12);
+      const shelf = new Shelf(this, SHELF_SLOTS[i], SHELF, {
+        starter: true,
+        paidPrice: 0,
+      });
+      shelf.install();
+      shelf.assignProduct(PRODUCT_BY_ID[initial[i]], 12);
+      this.shelves.push(shelf);
     }
   }
 
@@ -453,6 +593,7 @@ export class Game {
     const mesh = createProductBox(product, 0.28, 0.34, 0.24);
     mesh.position.copy(position);
     mesh.rotation.y = Math.random() * Math.PI;
+    mesh.userData.product = product;
     mesh.userData.interactable = { kind: 'box', object: mesh, grabMode: 'attach' };
     this.scene.add(mesh);
     this.addTarget(mesh);
@@ -591,6 +732,42 @@ export class Game {
       if (entry.held) this.physics.syncHeld(entry);
     }
     this.physics.step(dt);
+    this.checkRagdollHits();
+  }
+
+  // Un objet lancé assez vite renverse un client (ragdoll).
+  checkRagdollHits() {
+    for (const entry of this.physics.dynamic) {
+      if (entry.held) continue;
+      const v = entry.body.velocity;
+      const speed = Math.hypot(v.x, v.y, v.z);
+      if (speed < TUNING.ragdollSpeed) continue;
+      const bp = entry.body.position;
+      for (const c of this.customers.customers) {
+        if (c.ragdoll || c.removeMe || c.hitCooldown > 0) continue;
+        const dx = bp.x - c.group.position.x;
+        const dz = bp.z - c.group.position.z;
+        const dy = bp.y - 0.7;
+        const reach = 0.5 + entry.radius;
+        if (dx * dx + dz * dz > reach * reach || Math.abs(dy) > 1.2) continue;
+        c.knockDown({ x: v.x, y: v.y, z: v.z });
+        // l'objet rebondit sur le client
+        entry.body.velocity.x *= -0.22;
+        entry.body.velocity.z *= -0.22;
+        entry.body.velocity.y = Math.abs(entry.body.velocity.y) * 0.5 + 1.6;
+        entry.body.angularVelocity.set(
+          (Math.random() - 0.5) * 6,
+          (Math.random() - 0.5) * 6,
+          (Math.random() - 0.5) * 6,
+        );
+        this.addSparkle(
+          new THREE.Vector3(c.group.position.x, 1.1, c.group.position.z),
+          '#ffd76e',
+          10,
+        );
+        break;
+      }
+    }
   }
 
   updateHandPush(dt) {
@@ -671,22 +848,12 @@ export class Game {
   }
 
   buyShelf() {
-    const shelf = this.shelves.find((s) => !s.owned);
-    if (!shelf) {
-      this.audio.denied();
-      this.showToast('Toutes les étagères sont déjà installées.', '#ff8a94');
-      return;
-    }
-    if (this.money < TUNING.shelfCost) {
-      this.audio.denied();
-      this.showToast('Pas assez d’argent pour une étagère.', '#ff8a94');
-      return;
-    }
-    this.money -= TUNING.shelfCost;
-    shelf.install();
-    this.audio.buy();
-    this.showToast(`Étagère installée (−${money(TUNING.shelfCost)}).`, '#39e6a0');
-    this.redrawAll();
+    this.toggleBuildMode(true);
+    this.showToast(
+      'Choisissez une gondole ou une décoration dans le catalogue du terminal.',
+      '#9fe7ff',
+      3200,
+    );
   }
 
   spawnCrate(product) {
@@ -754,6 +921,76 @@ export class Game {
       this.removeCrate(crate);
     }
     this.redrawAll();
+  }
+
+  // Prend un produit exposé sur une gondole (il devient un objet physique).
+  takeProductFromShelf(shelf, box) {
+    if (!shelf || !shelf.owned || !shelf.product || shelf.stock <= 0) return null;
+    if (box && !box.visible) return null;
+    const pos = new THREE.Vector3();
+    if (box) box.getWorldPosition(pos);
+    else pos.set(shelf.slot.x, shelf.tagY ?? 1.4, shelf.slot.z);
+    shelf.removeStock(1);
+    const mesh = this.spawnLooseBox(shelf.product, pos);
+    if (mesh?.userData.physicsEntry) {
+      this.physics.grab(mesh.userData.physicsEntry);
+    }
+    this.audio.pickup();
+    return mesh;
+  }
+
+  // Remet un produit tenu en main sur une gondole proche.
+  tryStoreHeldBox(hand, grab) {
+    if (!grab || grab.mode !== 'attach' || !grab.object) return false;
+    const product = grab.object.userData.product;
+    if (!product) return false;
+
+    const hp = hand.getWorldPosition(new THREE.Vector3());
+    let best = null;
+    let bestDist = 2.45;
+    for (const shelf of this.shelves) {
+      if (!shelf.owned) continue;
+      const dx = shelf.slot.x - hp.x;
+      const dz = shelf.slot.z - hp.z;
+      const d = Math.sqrt(dx * dx + dz * dz);
+      if (d < bestDist) {
+        bestDist = d;
+        best = shelf;
+      }
+    }
+    // Pas de gondole à portée : on laisse le déclencheur faire autre chose.
+    if (!best) return false;
+
+    if (best.product && best.product.id !== product.id) {
+      this.audio.denied();
+      this.showToast(`Cette gondole contient déjà des ${best.product.name}.`, '#ff8a94', 2600);
+      return true;
+    }
+    if (best.stock >= best.capacity) {
+      this.audio.denied();
+      this.showToast('Cette gondole est déjà pleine.', '#ff8a94', 2200);
+      return true;
+    }
+    if (!best.product) best.assignProduct(product, 0);
+    best.addStock(1);
+
+    const object = grab.object;
+    this.player.grabs.delete(hand.index);
+    if (object.parent) object.parent.remove(object);
+    this.removeTarget(object);
+    if (object.userData.physicsEntry) {
+      this.physics.remove(object.userData.physicsEntry);
+    }
+    best.updateVisuals();
+    this.audio.place();
+    this.showToast(`${product.name} remis en rayon.`, '#39e6a0', 2000);
+    this.addSparkle(
+      new THREE.Vector3(best.slot.x, 1.4, best.slot.z + best.depth / 2),
+      product.color,
+      6,
+    );
+    this.redrawAll();
+    return true;
   }
 
   removeCrate(crate) {
@@ -1104,6 +1341,14 @@ export class Game {
   punchThief(thief, hand) {
     if (!this.customers.catchThief(thief)) return;
     this.onThiefCaught(thief);
+    const hp = hand ? hand.getWorldPosition(new THREE.Vector3()) : null;
+    if (hp) {
+      thief.knockDown({
+        x: (thief.group.position.x - hp.x) * 4,
+        y: 0,
+        z: (thief.group.position.z - hp.z) * 4,
+      });
+    }
     if (hand) hand.pulse(0.9, 70);
   }
 
@@ -1117,7 +1362,13 @@ export class Game {
       return;
     }
 
-    // 1b. mode construction : poser / déplacer une gondole
+    // 1b. produit en main : le remettre sur une gondole proche
+    const held = this.player?.grabs.get(hand.index);
+    if (held && !hover?.panel && this.tryStoreHeldBox(hand, held)) {
+      return;
+    }
+
+    // 1c. mode construction : poser / déplacer / supprimer un meuble
     if (this.buildMode && !hover?.panel) {
       this.buildTrigger(hand);
       return;
@@ -1209,6 +1460,19 @@ export class Game {
       this.audio.pickup();
       return { mode: 'attach', object: it.object, interactable: it };
     }
+    if (it.kind === 'shelfItem') {
+      if (this.heldCrate) return null;
+      const shelf = it.shelf;
+      if (!shelf || !shelf.owned || !shelf.product || shelf.stock <= 0) return null;
+      if (it.index !== undefined && it.index >= shelf.stock) return null;
+      const mesh = this.takeProductFromShelf(shelf, it.object);
+      if (!mesh) return null;
+      return {
+        mode: 'attach',
+        object: mesh,
+        interactable: mesh.userData.interactable,
+      };
+    }
     if (it.kind === 'sign') {
       this.beginSignGrab(hand);
       return { mode: 'custom', object: it.object, interactable: it };
@@ -1259,49 +1523,115 @@ export class Game {
       this.ensureGhost();
       this.ghost.visible = true;
       this.buildRot = 0;
-      this.buildHoverShelf = null;
+      this.buildHoverItem = null;
+      this.buildDelete = false;
+      this.deleteTarget = null;
       this.buildValid = false;
       this.showToast(
-        'CONSTRUCTION : visez le sol, clic/gâchette pour poser, R pour tourner. Visez une gondole pour la déplacer.',
+        'CONSTRUCTION : choisissez un meuble dans le catalogue, clic/gâchette pour poser, R pour tourner. Visez un meuble pour le déplacer.',
         '#9fe7ff',
         7000,
       );
     } else {
       if (this.movingShelf) {
         this.movingShelf.group.visible = true;
+        if (this.movingShelf.body) this.movingShelf.body.collisionResponse = true;
         this.movingShelf = null;
       }
       if (this.ghost) this.ghost.visible = false;
+      if (this.deleteGhost) this.deleteGhost.visible = false;
+      this.buildDelete = false;
+      this.deleteTarget = null;
+      this.buildHoverItem = null;
+      this.buildValid = false;
     }
     this.audio.click();
     this.redrawTerminal();
   }
 
-  ensureGhost() {
-    if (this.ghost) return;
+  selectBuildItem(id) {
+    const item = FURNITURE_BY_ID[id];
+    if (!item || !this.buildMode || this.movingShelf) return;
+    this.buildItem = item;
+    this.buildDelete = false;
+    this.deleteTarget = null;
+    this.buildRot = 0;
+    this.buildValid = false;
+    this.buildHoverItem = null;
+    this.ensureGhost();
+    if (this.ghost) this.ghost.visible = true;
+    if (this.deleteGhost) this.deleteGhost.visible = false;
+    this.audio.click();
+    this.redrawTerminal();
+  }
+
+  toggleBuildDelete(force) {
+    if (!this.buildMode) return;
+    if (this.movingShelf) {
+      this.audio.denied();
+      this.showToast('Terminez ou annulez le déplacement avant de supprimer.', '#ffd27d', 2600);
+      return;
+    }
+    this.buildDelete = force === undefined ? !this.buildDelete : !!force;
+    this.deleteTarget = null;
+    this.buildHoverItem = null;
+    this.buildValid = false;
+    if (this.ghost) this.ghost.visible = !this.buildDelete;
+    if (this.deleteGhost) this.deleteGhost.visible = false;
+    this.audio.click();
+    this.showToast(
+      this.buildDelete
+        ? 'SUPPRESSION : visez un meuble acheté et cliquez. Remboursement 80 %.'
+        : 'Mode suppression désactivé.',
+      this.buildDelete ? '#ff8a94' : '#9fe7ff',
+      3600,
+    );
+    this.redrawTerminal();
+  }
+
+  makeGhostBox(w, h, d, color) {
     const g = new THREE.Group();
-    const geo = new THREE.BoxGeometry(SHELF.width, SHELF.height, SHELF.depth);
+    const geo = new THREE.BoxGeometry(w, h, d);
     const boxMat = new THREE.MeshStandardMaterial({
-      color: '#39e6a0',
+      color,
       transparent: true,
       opacity: 0.22,
       depthWrite: false,
       roughness: 0.6,
     });
     const box = new THREE.Mesh(geo, boxMat);
-    box.position.y = SHELF.height / 2;
+    box.position.y = h / 2;
     g.add(box);
     const edges = new THREE.LineSegments(
       new THREE.EdgesGeometry(geo),
-      new THREE.LineBasicMaterial({ color: '#39e6a0', transparent: true, opacity: 0.95 }),
+      new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95 }),
     );
-    edges.position.y = SHELF.height / 2;
+    edges.position.y = h / 2;
     g.add(edges);
     g.userData.boxMat = boxMat;
     g.userData.edges = edges;
     g.visible = false;
     this.scene.add(g);
-    this.ghost = g;
+    return g;
+  }
+
+  ensureGhost() {
+    const catalog = this.movingShelf?.catalog || this.buildItem || SHELF;
+    const key = `${catalog.width}|${catalog.height}|${catalog.depth}`;
+    if (this.ghost && this.ghostKey === key) return;
+    if (this.ghost) {
+      this.scene.remove(this.ghost);
+      this.ghost.userData.boxMat.dispose?.();
+      this.ghost.userData.edges.geometry?.dispose?.();
+      this.ghost.userData.edges.material?.dispose?.();
+    }
+    this.ghost = this.makeGhostBox(catalog.width, catalog.height, catalog.depth, '#39e6a0');
+    this.ghostKey = key;
+  }
+
+  ensureDeleteGhost() {
+    if (this.deleteGhost) return;
+    this.deleteGhost = this.makeGhostBox(1, 1, 1, '#ff5d6c');
   }
 
   setGhostTint(state) {
@@ -1311,31 +1641,61 @@ export class Game {
     this.ghost.userData.edges.material.color.set(color);
   }
 
+  raycastPlacedItems(origin, dir) {
+    this.buildRaycaster.set(origin, dir);
+    const groups = [];
+    for (const s of this.shelves) {
+      if (s.owned && s.group && s.group.visible) groups.push(s.group);
+    }
+    for (const f of this.furniture) {
+      if (f.owned && f.group && f.group.visible) groups.push(f.group);
+    }
+    if (groups.length === 0) return null;
+    const hits = this.buildRaycaster.intersectObjects(groups, true);
+    if (!hits.length || hits[0].distance > 9) return null;
+    let obj = hits[0].object;
+    while (obj && !obj.userData.shelfRef && !obj.userData.furnitureRef) obj = obj.parent;
+    return obj?.userData.shelfRef || obj?.userData.furnitureRef || null;
+  }
+
   updateBuildAim(origin, dir) {
-    if (!this.buildMode || !this.ghost) return;
+    if (!this.buildMode) return;
+    this.ensureGhost();
+
+    if (this.buildDelete && !this.movingShelf) {
+      this.ensureDeleteGhost();
+      const hit = this.raycastPlacedItems(origin, dir);
+      this.deleteTarget = hit;
+      this.buildHoverItem = null;
+      this.buildValid = !!hit;
+      if (this.ghost) this.ghost.visible = false;
+      if (hit) {
+        this.deleteGhost.visible = true;
+        this.deleteGhost.position.set(hit.slot.x, 0.02, hit.slot.z);
+        this.deleteGhost.rotation.y = hit.slot.rot || 0;
+        this.deleteGhost.scale.set(hit.width, hit.height, hit.depth);
+      } else if (this.deleteGhost) {
+        this.deleteGhost.visible = false;
+      }
+      return;
+    }
+
+    if (this.deleteGhost) this.deleteGhost.visible = false;
+    if (this.ghost) this.ghost.visible = true;
+
     let px = this.buildPos.x;
     let pz = this.buildPos.z;
-    let hitShelf = null;
+    let hitItem = null;
 
     if (!this.movingShelf) {
-      this.buildRaycaster.set(origin, dir);
-      const groups = [];
-      for (const s of this.shelves) {
-        if (s.owned && s.group && s.group.visible) groups.push(s.group);
-      }
-      const hits = this.buildRaycaster.intersectObjects(groups, true);
-      if (hits.length && hits[0].distance < 9) {
-        let obj = hits[0].object;
-        while (obj && !obj.userData.shelfRef) obj = obj.parent;
-        if (obj && obj.userData.shelfRef) {
-          hitShelf = obj.userData.shelfRef;
-          px = hitShelf.slot.x;
-          pz = hitShelf.slot.z;
-        }
+      hitItem = this.raycastPlacedItems(origin, dir);
+      if (hitItem) {
+        px = hitItem.slot.x;
+        pz = hitItem.slot.z;
       }
     }
 
-    if (!hitShelf && dir.y < -0.05) {
+    if (!hitItem && dir.y < -0.05) {
       const t = -origin.y / dir.y;
       if (t > 0 && t < 14) {
         px = snapTo(origin.x + dir.x * t, TUNING.buildStep);
@@ -1344,12 +1704,12 @@ export class Game {
     }
 
     this.buildPos.set(px, 0, pz);
-    this.buildHoverShelf = hitShelf;
-    const rot = hitShelf ? hitShelf.slot.rot || 0 : this.buildRot;
+    this.buildHoverItem = hitItem;
+    const rot = hitItem ? hitItem.slot.rot || 0 : this.buildRot;
     this.ghost.position.set(px, 0.02, pz);
     this.ghost.rotation.y = rot;
 
-    if (hitShelf) {
+    if (hitItem) {
       this.buildValid = true;
       this.setGhostTint('move');
     } else {
@@ -1358,17 +1718,24 @@ export class Game {
     }
   }
 
-  sheetHalfExtents(rot) {
+  itemHalfExtents(item, rot) {
+    const width = item?.width ?? this.buildItem?.width ?? SHELF.width;
+    const depth = item?.depth ?? this.buildItem?.depth ?? SHELF.depth;
     const c = Math.abs(Math.cos(rot));
     const s = Math.abs(Math.sin(rot));
     return {
-      hx: (c * SHELF.width + s * SHELF.depth) / 2 + 0.05,
-      hz: (s * SHELF.width + c * SHELF.depth) / 2 + 0.05,
+      hx: (c * width + s * depth) / 2 + 0.05,
+      hz: (s * width + c * depth) / 2 + 0.05,
     };
   }
 
-  validatePlacement(x, z, rot, ignoreShelf = null) {
-    const e = this.sheetHalfExtents(rot);
+  sheetHalfExtents(rot, item = null) {
+    return this.itemHalfExtents(item?.catalog || item, rot);
+  }
+
+  validatePlacement(x, z, rot, ignoreItem = null) {
+    const catalog = ignoreItem?.catalog || this.buildItem || SHELF;
+    const e = this.itemHalfExtents(catalog, rot);
     if (x - e.hx < ROOM.minX + 0.25 || x + e.hx > ROOM.maxX - 0.25) return false;
     // on ne bloque pas la porte / le portique
     if (z - e.hz < -8.6) return false;
@@ -1384,11 +1751,18 @@ export class Game {
       return false;
     }
 
-    // autres gondoles
+    // autres gondoles et meubles
     for (const s of this.shelves) {
-      if (s === ignoreShelf || !s.owned) continue;
-      const se = this.sheetHalfExtents(s.slot.rot || 0);
+      if (s === ignoreItem || !s.owned) continue;
+      const se = this.itemHalfExtents(s.catalog, s.slot.rot || 0);
       if (overlapAABB(x, z, e.hx, e.hz, s.slot.x, s.slot.z, se.hx, se.hz)) {
+        return false;
+      }
+    }
+    for (const f of this.furniture) {
+      if (f === ignoreItem || !f.owned || !f.catalog.solid) continue;
+      const fe = this.itemHalfExtents(f.catalog, f.slot.rot || 0);
+      if (overlapAABB(x, z, e.hx, e.hz, f.slot.x, f.slot.z, fe.hx, fe.hz)) {
         return false;
       }
     }
@@ -1396,15 +1770,27 @@ export class Game {
     // pas sur le joueur
     if (this.player?.rig) {
       const p = this.player.rig.position;
-      if (Math.hypot(x - p.x, z - p.z) < 1.0) return false;
+      const keep = 0.9 + Math.max(e.hx, e.hz) * 0.4;
+      if (Math.hypot(x - p.x, z - p.z) < keep) return false;
     }
     return true;
   }
 
   buildTrigger(hand) {
     if (!this.buildMode) return;
-    if (!this.movingShelf && this.buildHoverShelf) {
-      this.startMoveShelf(this.buildHoverShelf);
+
+    if (this.buildDelete) {
+      if (!this.deleteTarget) {
+        this.audio.denied();
+        this.showToast('Visez une gondole ou une décoration à supprimer.', '#ffd27d', 2200);
+        return;
+      }
+      this.removePlacedItem(this.deleteTarget);
+      return;
+    }
+
+    if (!this.movingShelf && this.buildHoverItem) {
+      this.startMoveShelf(this.buildHoverItem);
       return;
     }
     if (this.movingShelf) {
@@ -1420,47 +1806,129 @@ export class Game {
 
   buildPlaceHere() {
     if (!this.buildMode) return;
+    if (this.movingShelf) {
+      if (!this.buildValid) {
+        this.audio.denied();
+        this.showToast('Emplacement invalide.', '#ff8a94', 2200);
+        return;
+      }
+      this.finishMoveShelf();
+      return;
+    }
     if (!this.buildValid) {
       this.audio.denied();
       this.showToast('Emplacement invalide.', '#ff8a94', 2200);
       return;
     }
-    if (this.money < TUNING.shelfCost) {
+    const item = this.buildItem || SHELF;
+    const cost = item.price ?? 0;
+    if (this.money < cost) {
       this.audio.denied();
-      this.showToast(`Il manque ${money(TUNING.shelfCost - this.money)} pour une gondole.`, '#ff8a94', 2600);
+      this.showToast(`Il manque ${money(cost - this.money)} pour ${item.name}.`, '#ff8a94', 2600);
       return;
     }
-    this.money -= TUNING.shelfCost;
-    const shelf = new Shelf(this, this.shelves.length, {
-      x: this.buildPos.x,
-      z: this.buildPos.z,
-      rot: this.buildRot,
-    });
-    this.shelves.push(shelf);
-    shelf.install();
+    this.money -= cost;
+    const slot = { x: this.buildPos.x, z: this.buildPos.z, rot: this.buildRot };
+    let placed;
+    if (item.kind === 'shelf') {
+      placed = new Shelf(this, slot, item, { paidPrice: cost });
+      this.shelves.push(placed);
+    } else {
+      placed = new Furniture(this, slot, item, { paidPrice: cost });
+      this.furniture.push(placed);
+    }
+    placed.install();
     this.audio.buy();
-    this.showToast(`Gondole installée (−${money(TUNING.shelfCost)}).`, '#39e6a0', 2600);
+    this.showToast(`${item.name} installé (−${money(cost)}).`, '#39e6a0', 2600);
+    this.buildValid = false;
     this.redrawAll();
   }
 
-  startMoveShelf(shelf) {
-    if (!shelf || !shelf.owned) return;
-    this.movingShelf = shelf;
-    shelf.group.visible = false;
-    this.buildRot = shelf.slot.rot || 0;
-    this.buildPos.set(shelf.slot.x, 0, shelf.slot.z);
+  startMoveShelf(item) {
+    if (!item || !item.owned) return;
+    this.movingShelf = item;
+    item.group.visible = false;
+    if (item.body) item.body.collisionResponse = false;
+    this.buildRot = item.slot.rot || 0;
+    this.buildPos.set(item.slot.x, 0, item.slot.z);
+    this.buildItem = item.catalog;
+    this.buildDelete = false;
+    this.deleteTarget = null;
+    if (this.deleteGhost) this.deleteGhost.visible = false;
+    this.ensureGhost();
+    if (this.ghost) this.ghost.visible = true;
+    this.buildValid = true;
     this.audio.pickup();
-    this.showToast('Gondole prise. Clic pour la poser, R pour tourner.', '#ffd76e', 4000);
+    this.showToast(
+      `${item.catalog.name} prise. Clic pour la poser, R pour tourner.`,
+      '#ffd76e',
+      4000,
+    );
+    this.redrawTerminal();
   }
 
   finishMoveShelf() {
-    const shelf = this.movingShelf;
-    if (!shelf) return;
-    shelf.updateTransform(this.buildPos.x, this.buildPos.z, this.buildRot);
-    shelf.group.visible = true;
+    const item = this.movingShelf;
+    if (!item) return;
+    item.updateTransform(this.buildPos.x, this.buildPos.z, this.buildRot);
+    item.group.visible = true;
+    if (item.body) item.body.collisionResponse = true;
     this.movingShelf = null;
+    this.buildValid = false;
     this.audio.place();
-    this.showToast('Gondole déplacée.', '#39e6a0', 2200);
+    this.showToast(`${item.catalog.name} déplacé.`, '#39e6a0', 2200);
+    this.redrawAll();
+  }
+
+  cancelMoveShelf() {
+    if (!this.movingShelf) return;
+    this.movingShelf.group.visible = true;
+    if (this.movingShelf.body) this.movingShelf.body.collisionResponse = true;
+    this.movingShelf = null;
+    this.buildValid = false;
+    if (this.ghost) this.ghost.visible = this.buildMode && !this.buildDelete;
+    this.audio.click();
+    this.redrawTerminal();
+  }
+
+  removePlacedItem(item) {
+    if (!item || !item.owned) return;
+    if (this.movingShelf === item) this.cancelMoveShelf();
+    const refund = Math.round((item.paidPrice || 0) * TUNING.shelfRefund * 100) / 100;
+    this.money += refund;
+    item.dispose();
+    if (item.kind === 'shelf') {
+      const i = this.shelves.indexOf(item);
+      if (i >= 0) this.shelves.splice(i, 1);
+    } else {
+      const i = this.furniture.indexOf(item);
+      if (i >= 0) this.furniture.splice(i, 1);
+    }
+    this.deleteTarget = null;
+    this.buildHoverItem = null;
+    this.buildValid = false;
+    if (this.deleteGhost) this.deleteGhost.visible = false;
+    if (item.kind === 'shelf') {
+      for (const c of this.customers.customers) {
+        if (c.targetShelves?.includes(item)) {
+          c.targetShelves = c.targetShelves.filter((s) => s !== item);
+        }
+      }
+    }
+    this.audio.place();
+    if (refund > 0) {
+      this.showToast(
+        `${item.catalog.name} supprimé · remboursement +${money(refund)} (80 %)`,
+        '#39e6a0',
+        3200,
+      );
+    } else {
+      this.showToast(
+        `${item.catalog.name} retiré · meuble de départ, aucun remboursement.`,
+        '#ffd27d',
+        3200,
+      );
+    }
     this.redrawAll();
   }
 
@@ -1473,9 +1941,18 @@ export class Game {
   // -----------------------------------------------------------------------
   //  Collisions partagées (joueur et clients)
   // -----------------------------------------------------------------------
-  resolveCircle(pos, radius = 0.3) {
+  resolveCircle(pos, radius = 0.3, opts = {}) {
+    const allowDoor = !!opts.allowDoor;
     pos.x = Math.max(ROOM.minX + radius, Math.min(ROOM.maxX - radius, pos.x));
-    pos.z = Math.max(ROOM.minZ + radius, Math.min(ROOM.maxZ - radius, pos.z));
+
+    // Les clients peuvent franchir la porte vitrée pour entrer/sortir.
+    const doorHalf = DOOR.width / 2 - radius * 0.55;
+    const inDoor = allowDoor && Math.abs(pos.x - DOOR.x) < doorHalf;
+    const minZ = inDoor ? -15.8 : ROOM.minZ + radius;
+    pos.z = Math.max(minZ, Math.min(ROOM.maxZ - radius, pos.z));
+
+    // Inutile de tester le mobilier intérieur quand on est dehors.
+    if (pos.z < ROOM.minZ - 0.2) return;
 
     this.pushOutBox(
       pos,
@@ -1487,8 +1964,13 @@ export class Game {
 
     for (const shelf of this.shelves) {
       if (!shelf.owned || shelf === this.movingShelf) continue;
-      const e = this.sheetHalfExtents(shelf.slot.rot || 0);
+      const e = this.itemHalfExtents(shelf.catalog, shelf.slot.rot || 0);
       this.pushOutBox(pos, shelf.slot.x, shelf.slot.z, e.hx - 0.05 + radius, e.hz - 0.05 + radius);
+    }
+    for (const furniture of this.furniture) {
+      if (!furniture.owned || !furniture.catalog.solid || furniture === this.movingShelf) continue;
+      const e = this.itemHalfExtents(furniture.catalog, furniture.slot.rot || 0);
+      this.pushOutBox(pos, furniture.slot.x, furniture.slot.z, e.hx - 0.05 + radius, e.hz - 0.05 + radius);
     }
   }
 
