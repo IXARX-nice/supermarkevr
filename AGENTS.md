@@ -76,6 +76,13 @@ livraisons et clients accélérés.
   pour forcer un rafraîchissement immédiat ouvrir l'URL avec un paramètre
   (`…/supermarkevr/?v=1`). Un simple `Ctrl+Shift+R` fonctionne aussi.
 - La VR exige un **contexte sécurisé** : HTTPS (Pages) ou `localhost`.
+- **⚠️ Build actuellement servi (2026-12-09)** : `index.html` **et**
+  `dist/supermarche-vr.html` sont le build mono-fichier « 1.2 » fourni par
+  l'utilisateur (standalone, aucune référence externe). `src/` reste la base
+  modulaire mais **ne pilote plus la page racine** tant que l'ancien
+  `index.html` modulaire n'est pas restauré (visible dans l'historique git).
+  Ce build 1.2 ne contient **pas** les correctifs porte/fin de journée de
+  `c55704a` : ne pas relancer `npm run build:single` sans décider quoi garder.
 
 > Pour pousser : le PAT n'est **pas** stocké dans le dépôt. Utiliser un fichier
 > temporaire hors du dépôt puis le supprimer (voir §10).
@@ -265,5 +272,8 @@ console) :
 - `722b5ea` — relance du déploiement Pages (Pages activé).
 - `645512c` — ajout de ce fichier `AGENTS.md`.
 - `324fe5f` — grosse mise à jour du jeu (physique, clients, modèles, UI, portes).
-- (ce commit) — correctif : clients bloqués au seuil de la porte + fin de
+- `c55704a` — correctif : clients bloqués au seuil de la porte + fin de
   journée / bouton « JOUR SUIVANT ».
+- `c65cd0b` — redéploiement forcé (cache `v=20261209c`).
+- (ce commit) — bascule la page racine et `dist/` sur le build mono-fichier
+  « 1.2 » fourni par l'utilisateur.

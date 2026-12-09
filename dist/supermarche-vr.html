@@ -146,6 +146,20 @@ body {
   animation: blink 0.8s steps(2, start) infinite;
 }
 
+#hud-rep {
+  color: var(--amber, #ffd27d);
+  font-weight: 700;
+}
+
+#hud-goal {
+  color: rgba(214, 226, 243, 0.86);
+  font-weight: 600;
+  max-width: 190px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @keyframes blink {
   50% {
     opacity: 0.35;
@@ -449,11 +463,35 @@ button.secondary:hover {
 }
 
 #vr.unsupported {
-  opacity: 0.5;
+  opacity: 0.72;
 }
 
 #vr.unsupported:hover {
-  opacity: 0.75;
+  opacity: 0.9;
+}
+
+.vr-status {
+  margin: 10px 0 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(7, 13, 24, 0.55);
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--muted);
+}
+
+.vr-status.ok {
+  color: var(--green);
+  border-color: rgba(57, 230, 160, 0.45);
+  background: rgba(57, 230, 160, 0.08);
+}
+
+.vr-status.error {
+  color: #ff9aa4;
+  border-color: rgba(255, 93, 108, 0.45);
+  background: rgba(255, 93, 108, 0.08);
 }
 
 @media (max-width: 640px) {
@@ -515,6 +553,11 @@ button.secondary:hover {
         <div class="hud-block small">
           <span id="hud-queue">File : 0</span>
           <span id="hud-thieves" class="thieves"></span>
+          <span id="hud-rep">Réputation : 3,2 / 5</span>
+        </div>
+        <div class="hud-sep"></div>
+        <div class="hud-block small">
+          <span id="hud-goal">Objectif : —</span>
         </div>
       </div>
       <div class="hud-hint">
@@ -563,6 +606,8 @@ button.secondary:hover {
           <button id="vr" class="secondary">ENTRER EN VR</button>
         </div>
 
+        <p id="vr-status" class="vr-status">Vérification de la VR…</p>
+
         <div class="controls">
           <div>
             <h3>PC</h3>
@@ -570,7 +615,7 @@ button.secondary:hover {
           </div>
           <div>
             <h3>VR (Quest / PC VR)</h3>
-            <p>Stick gauche pour marcher, stick droit pour tourner. Gâchette = interagir / placer / reposer un produit, poignée = prendre et lancer. Le terminal permet de choisir gondoles, mobilier et décorations, de les placer, les tourner ou les supprimer.</p>
+            <p>Déplacement « gorilla » : pas de jambes, baissez les mains vers le sol et poussez pour avancer (l’élan continue un peu quand vous lâchez). <b>Murs et meubles se grimpent</b> en plaçant les mains sur une paroi ; un <b>geste rapide vers le bas</b> déclenche un petit saut. Stick droit = tourner par crans. Gâchette = interagir / placer / reposer un produit, ou <b>frapper un client</b> pour lui voler son portefeuille (attention à la réputation). Poignée = prendre et lancer. Le terminal permet de choisir gondoles, mobilier et décorations, de les placer, les tourner ou les supprimer.</p>
           </div>
         </div>
 
@@ -67192,9 +67237,283 @@ const PRODUCTS = [
     color: '#d8543f',
     dark: '#8f2c1d',
   },
+  {
+    id: 'chocolat',
+    name: 'Chocolat',
+    short: 'CHO',
+    cost: 2.6,
+    price: 5.5,
+    color: '#5b3a29',
+    dark: '#2e1a12',
+  },
+  {
+    id: 'jus',
+    name: 'Jus d’orange',
+    short: 'JUS',
+    cost: 1.8,
+    price: 4.0,
+    color: '#f39c12',
+    dark: '#b36b00',
+  },
+  {
+    id: 'pizza',
+    name: 'Pizza',
+    short: 'PIZ',
+    cost: 3.6,
+    price: 7.5,
+    color: '#d95f3b',
+    dark: '#8f2f17',
+  },
+  {
+    id: 'glace',
+    name: 'Glace',
+    short: 'GLA',
+    cost: 2.8,
+    price: 6.5,
+    color: '#8fd3f4',
+    dark: '#3a8fb7',
+  },
 ];
 
 const PRODUCT_BY_ID = Object.fromEntries(PRODUCTS.map((p) => [p.id, p]));
+
+// --------------------------------------------------------------------------
+//  Recettes du laboratoire : deux produits de base -> un produit maison
+// --------------------------------------------------------------------------
+const RECIPES = [
+  {
+    a: 'cereales',
+    b: 'lait',
+    id: 'muesli',
+    name: 'Muesli Maison',
+    short: 'MUE',
+    cost: 5.0,
+    price: 11.0,
+    color: '#e6b95c',
+    dark: '#9b6d1e',
+  },
+  {
+    a: 'cafe',
+    b: 'lait',
+    id: 'latte',
+    name: 'Café Latte',
+    short: 'LAT',
+    cost: 6.0,
+    price: 13.0,
+    color: '#c8a27a',
+    dark: '#7a5a3a',
+  },
+  {
+    a: 'pain',
+    b: 'chocolat',
+    id: 'painchoc',
+    name: 'Pain au chocolat',
+    short: 'PCH',
+    cost: 3.8,
+    price: 9.0,
+    color: '#8a5a2b',
+    dark: '#4a2a12',
+  },
+  {
+    a: 'pizza',
+    b: 'jus',
+    id: 'formule',
+    name: 'Formule Étudiante',
+    short: 'FOR',
+    cost: 5.4,
+    price: 13.5,
+    color: '#e07b39',
+    dark: '#94421a',
+  },
+  {
+    a: 'chips',
+    b: 'jus',
+    id: 'apero',
+    name: 'Apéro Mix',
+    short: 'APE',
+    cost: 4.2,
+    price: 9.5,
+    color: '#f08a24',
+    dark: '#a14e0c',
+  },
+  {
+    a: 'savon',
+    b: 'lait',
+    id: 'savondoux',
+    name: 'Savon Doux',
+    short: 'SVD',
+    cost: 4.2,
+    price: 9.5,
+    color: '#9fe0d8',
+    dark: '#4b9d94',
+  },
+  {
+    a: 'chocolat',
+    b: 'glace',
+    id: 'glacechoc',
+    name: 'Glace Choco',
+    short: 'GLC',
+    cost: 5.4,
+    price: 12.5,
+    color: '#6b4326',
+    dark: '#3a2112',
+  },
+  {
+    a: 'cafe',
+    b: 'chocolat',
+    id: 'moka',
+    name: 'Moka Intense',
+    short: 'MOK',
+    cost: 6.6,
+    price: 15.0,
+    color: '#4a2c1a',
+    dark: '#24130a',
+  },
+  {
+    a: 'cereales',
+    b: 'chocolat',
+    id: 'barre',
+    name: 'Barre Choco',
+    short: 'BAR',
+    cost: 5.6,
+    price: 12.5,
+    color: '#c98b4b',
+    dark: '#7a4a1c',
+  },
+  {
+    a: 'pain',
+    b: 'pizza',
+    id: 'pizzatoast',
+    name: 'Pizza Toast',
+    short: 'PZT',
+    cost: 4.8,
+    price: 11.0,
+    color: '#d97b3b',
+    dark: '#8a3a12',
+  },
+];
+
+for (const recipe of RECIPES) {
+  recipe.product = {
+    id: recipe.id,
+    name: recipe.name,
+    short: recipe.short,
+    cost: recipe.cost,
+    price: recipe.price,
+    color: recipe.color,
+    dark: recipe.dark,
+    house: true,
+  };
+}
+
+const recipeKey = (a, b) => [a, b].sort().join('+');
+const RECIPE_BY_PAIR = Object.fromEntries(
+  RECIPES.map((recipe) => [recipeKey(recipe.a, recipe.b), recipe]),
+);
+const RECIPE_BY_ID = Object.fromEntries(RECIPES.map((recipe) => [recipe.id, recipe]));
+
+// --------------------------------------------------------------------------
+//  Profils de clients : diversité de vitesse, patience et panier
+// --------------------------------------------------------------------------
+const CUSTOMER_PROFILES = [
+  {
+    id: 'adulte',
+    label: 'Adulte',
+    weight: 28,
+    scale: 1,
+    speed: 1,
+    patience: 1,
+    extra: 0,
+    accessories: ['phone', 'bag', 'list', 'none'],
+  },
+  {
+    id: 'senior',
+    label: 'Senior',
+    weight: 16,
+    scale: 0.97,
+    speed: 0.72,
+    patience: 1.55,
+    extra: 0,
+    accessories: ['cane', 'glasses', 'list', 'bag'],
+  },
+  {
+    id: 'ado',
+    label: 'Ado',
+    weight: 16,
+    scale: 0.98,
+    speed: 1.12,
+    patience: 0.82,
+    extra: 1,
+    accessories: ['phone', 'headphones', 'cap', 'bag'],
+  },
+  {
+    id: 'enfant',
+    label: 'Enfant',
+    weight: 10,
+    scale: 0.74,
+    speed: 1.22,
+    patience: 0.68,
+    extra: 1,
+    accessories: ['balloon', 'cap', 'phone'],
+  },
+  {
+    id: 'presse',
+    label: 'Pressé',
+    weight: 15,
+    scale: 1.01,
+    speed: 1.42,
+    patience: 0.55,
+    extra: -1,
+    accessories: ['phone', 'bag', 'list'],
+  },
+  {
+    id: 'flaneur',
+    label: 'Flâneur',
+    weight: 15,
+    scale: 1.02,
+    speed: 0.82,
+    patience: 1.28,
+    extra: 1,
+    accessories: ['list', 'bag', 'headphones'],
+  },
+];
+
+const FIRST_NAMES = [
+  'Léa', 'Hugo', 'Emma', 'Nathan', 'Chloé', 'Louis', 'Manon', 'Jules',
+  'Camille', 'Théo', 'Inès', 'Lucas', 'Sarah', 'Adam', 'Jade', 'Gabriel',
+  'Alice', 'Raphaël', 'Louise', 'Arthur', 'Zoé', 'Paul', 'Nina', 'Eliott',
+  'Maya', 'Sacha', 'Lina', 'Noah', 'Rose', 'Yanis',
+];
+
+function pickCustomerProfile() {
+  const total = CUSTOMER_PROFILES.reduce((sum, p) => sum + p.weight, 0);
+  let roll = Math.random() * total;
+  for (const profile of CUSTOMER_PROFILES) {
+    roll -= profile.weight;
+    if (roll <= 0) return profile;
+  }
+  return CUSTOMER_PROFILES[0];
+}
+
+function pickFirstName() {
+  return FIRST_NAMES[(Math.random() * FIRST_NAMES.length) | 0];
+}
+
+// --------------------------------------------------------------------------
+//  Laboratoire : pièce verrouillée à 1 000 $, au fond à droite
+// --------------------------------------------------------------------------
+const LAB = {
+  cost: 1000,
+  minX: 4.7,
+  maxX: 8.8,
+  minZ: 7.7,
+  maxZ: 11.9,
+  height: 2.85,
+  doorZ: 10.15,
+  doorWidth: 1.5,
+  station: { x: 6.75, z: 11.42 },
+};
+
 
 // --------------------------------------------------------------------------
 //  Économie / rythme
@@ -67229,6 +67548,26 @@ const TUNING = {
   physicsStep: 1 / 60,
   crateMass: 3.2,
   playerForce: 6,
+  labCost: 1000,
+  promoBoost: 1.9, // multiplicateur de demande sur le produit en promo
+  repStart: 3.2,
+  tipWindow: 30, // secondes pour obtenir un pourboire
+  // Locomotion « gorilla » en VR : les mains poussent le sol.
+  gorillaContactY: 0.95, // hauteur max sous laquelle une main touche le sol
+  gorillaReach: 0.55, // la main doit être au moins à 55 cm sous les yeux
+  gorillaPush: 0.92, // part du mouvement de main transmise au corps
+  gorillaCoast: 0.55, // inertie conservée après avoir lâché le sol
+  gorillaMaxSpeed: 3.6, // vitesse maximale (m/s)
+  gorillaDrag: 3.4, // freinage de l'inertie
+  gorillaDeadZone: 0.12, // vitesse de main minimale pour bouger (m/s)
+  // Escalade : les mains accrochent les murs et les meubles.
+  gorillaClimbPush: 0.9, // part du mouvement de main transmise à l'escalade
+  gorillaClimbMargin: 0.17, // distance maximale main / surface à escalader
+  gorillaClimbMax: 2.25, // hauteur maximale du corps en escalade
+  gorillaJumpSpeed: 2.7, // vitesse de main vers le bas qui déclenche un saut
+  gorillaJumpBoost: 3.2, // vitesse verticale du petit saut (m/s)
+  gorillaJumpCooldown: 0.55, // délai entre deux sauts
+  gorillaGravity: 9.8, // gravité appliquée en VR
 };
 
 // --------------------------------------------------------------------------
@@ -67385,6 +67724,78 @@ const FURNITURE_CATALOG = [
     height: 1.05,
     depth: 0.95,
     solid: true,
+  },
+  {
+    id: 'deco_fountain',
+    name: 'Fontaine',
+    kind: 'deco',
+    model: 'fountain',
+    description: 'Décoration',
+    price: 180,
+    width: 1.3,
+    height: 1.15,
+    depth: 1.3,
+    solid: true,
+  },
+  {
+    id: 'deco_vending',
+    name: 'Distributeur',
+    kind: 'deco',
+    model: 'vending',
+    description: 'Décoration',
+    price: 260,
+    width: 0.95,
+    height: 1.95,
+    depth: 0.75,
+    solid: true,
+  },
+  {
+    id: 'deco_arcade',
+    name: 'Borne d’arcade',
+    kind: 'deco',
+    model: 'arcade',
+    description: 'Décoration',
+    price: 320,
+    width: 0.85,
+    height: 1.85,
+    depth: 0.8,
+    solid: true,
+  },
+  {
+    id: 'deco_hanging',
+    name: 'Plante suspendue',
+    kind: 'deco',
+    model: 'hanging',
+    description: 'Décoration',
+    price: 70,
+    width: 0.5,
+    height: 2.3,
+    depth: 0.5,
+    solid: false,
+  },
+  {
+    id: 'deco_garland',
+    name: 'Guirlande lumineuse',
+    kind: 'deco',
+    model: 'garland',
+    description: 'Décoration',
+    price: 55,
+    width: 2.2,
+    height: 0.45,
+    depth: 0.12,
+    solid: false,
+  },
+  {
+    id: 'deco_welcome',
+    name: 'Tapis BIENVENUE',
+    kind: 'deco',
+    model: 'welcome',
+    description: 'Décoration',
+    price: 40,
+    width: 1.8,
+    height: 0.03,
+    depth: 0.9,
+    solid: false,
   },
 ];
 
@@ -67786,13 +68197,17 @@ const shirtTones = ['#e05252', '#4f8fe0', '#4fb06d', '#e0a44f', '#8b5fd6', '#3fb
 const pantTones = ['#2f3b52', '#3d3d3d', '#5a4632', '#27405a', '#4a2f3d', '#6b7280', '#1f2937'];
 const shoeTones = ['#1d1d22', '#3b2a1d', '#e8e8e8', '#2d4a6b', '#4a1f24'];
 
-function createPerson({ thief = false } = {}) {
+function createPerson({ thief = false, profile = null } = {}) {
   const g = new THREE.Group();
   const skin = skinTones[(Math.random() * skinTones.length) | 0];
   const hair = hairTones[(Math.random() * hairTones.length) | 0];
   const shirt = shirtTones[(Math.random() * shirtTones.length) | 0];
   const pants = pantTones[(Math.random() * pantTones.length) | 0];
   const shoes = shoeTones[(Math.random() * shoeTones.length) | 0];
+
+  // Diversité : chaque profil tire un accessoire parmi sa liste.
+  const accessories = profile?.accessories || ['none'];
+  const accessory = accessories[(Math.random() * accessories.length) | 0];
 
   const skinMat = new THREE.MeshStandardMaterial({ color: skin, roughness: 0.82 });
   const hairMat = new THREE.MeshStandardMaterial({ color: hair, roughness: 0.95 });
@@ -67924,7 +68339,7 @@ function createPerson({ thief = false } = {}) {
   head.add(hairCap);
 
   const style = Math.random();
-  if (style < 0.18) {
+  if (style < 0.18 && accessory !== 'cap') {
     const cap = new THREE.Mesh(
       new THREE.SphereGeometry(0.17, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.36),
       new THREE.MeshStandardMaterial({ color: shirtDark.color, roughness: 0.9 }),
@@ -67952,7 +68367,7 @@ function createPerson({ thief = false } = {}) {
     head.add(longHair);
   }
 
-  if (Math.random() < 0.2) {
+  if (accessory !== 'glasses' && Math.random() < 0.2) {
     const glassesMat = new THREE.MeshStandardMaterial({ color: '#1a1a1a', roughness: 0.4, metalness: 0.3 });
     for (const side of [-1, 1]) {
       const lens = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.007, 5, 12), glassesMat);
@@ -67986,9 +68401,122 @@ function createPerson({ thief = false } = {}) {
   basket.position.set(0, 0.78, 0.3);
   g.add(basket);
 
-  const scale = 0.94 + Math.random() * 0.12;
+  // -----------------------------------------------------------------------
+  //  Accessoires (diversité des clients)
+  // -----------------------------------------------------------------------
+  const accessoryGroup = new THREE.Group();
+  g.add(accessoryGroup);
+  const accessoryMat = new THREE.MeshStandardMaterial({ color: '#2b3442', roughness: 0.6 });
+
+  if (accessory === 'phone') {
+    const phone = new THREE.Mesh(boxGeo(0.055, 0.105, 0.018), accessoryMat);
+    phone.position.set(0, -0.38, 0.075);
+    phone.rotation.x = -0.5;
+    const screen = new THREE.Mesh(
+      boxGeo(0.042, 0.085, 0.004),
+      new THREE.MeshStandardMaterial({ color: '#9fe7ff', emissive: '#2a7c9e', emissiveIntensity: 0.9 }),
+    );
+    screen.position.set(0, 0, 0.012);
+    phone.add(screen);
+    rightArm.add(phone);
+    accessoryGroup.userData.phone = phone;
+  } else if (accessory === 'headphones') {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.014, 6, 20, Math.PI), accessoryMat);
+    band.position.y = 0.06;
+    head.add(band);
+    for (const side of [-1, 1]) {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 12), accessoryMat);
+      cup.rotation.z = Math.PI / 2;
+      cup.position.set(side * 0.163, 0.01, 0);
+      head.add(cup);
+    }
+  } else if (accessory === 'cap') {
+    const capMat = new THREE.MeshStandardMaterial({ color: shirtTones[(Math.random() * shirtTones.length) | 0], roughness: 0.9 });
+    const cap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.17, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.38),
+      capMat,
+    );
+    cap.position.y = 0.045;
+    head.add(cap);
+    const brim = new THREE.Mesh(boxGeo(0.2, 0.018, 0.11), capMat);
+    brim.position.set(0, 0.045, 0.15);
+    head.add(brim);
+  } else if (accessory === 'bag') {
+    const bagMat = new THREE.MeshStandardMaterial({ color: '#7a4d2c', roughness: 0.85 });
+    const bag = new THREE.Mesh(boxGeo(0.17, 0.2, 0.1), bagMat);
+    bag.position.set(0.245, 0.58, 0.06);
+    accessoryGroup.add(bag);
+    const strap = new THREE.Mesh(boxGeo(0.025, 0.5, 0.012), bagMat);
+    strap.position.set(0.075, 0.86, 0.1);
+    strap.rotation.z = -0.38;
+    accessoryGroup.add(strap);
+  } else if (accessory === 'list') {
+    const c = makeCanvas(128, 160);
+    const lctx = c.getContext('2d');
+    lctx.fillStyle = '#fdfaf1';
+    lctx.fillRect(0, 0, 128, 160);
+    lctx.fillStyle = '#2a2f36';
+    lctx.font = '700 15px Inter, system-ui, sans-serif';
+    lctx.fillText('LISTE', 12, 24);
+    for (let i = 0; i < 6; i++) {
+      lctx.fillStyle = 'rgba(42,47,54,0.65)';
+      lctx.fillRect(12, 42 + i * 18, 78 + (i % 2) * 22, 3);
+    }
+    const paper = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.13, 0.16),
+      new THREE.MeshStandardMaterial({ map: canvasTexture(c), roughness: 0.9, side: THREE.DoubleSide }),
+    );
+    paper.position.set(0, -0.36, 0.06);
+    paper.rotation.x = -0.35;
+    leftArm.add(paper);
+  } else if (accessory === 'cane') {
+    const caneMat = new THREE.MeshStandardMaterial({ color: '#5a3c1c', roughness: 0.7, metalness: 0.2 });
+    const cane = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.92, 8), caneMat);
+    cane.position.set(0.32, 0.47, 0.12);
+    cane.rotation.z = -0.12;
+    accessoryGroup.add(cane);
+    const grip = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.014, 6, 12, Math.PI), caneMat);
+    grip.position.set(0.32, 0.93, 0.12);
+    grip.rotation.y = Math.PI / 2;
+    accessoryGroup.add(grip);
+  } else if (accessory === 'balloon') {
+    const stringMat = new THREE.LineBasicMaterial({ color: '#e5e7eb' });
+    const geo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0.22, 0.8, 0.12),
+      new THREE.Vector3(0.24, 1.85, 0.14),
+    ]);
+    accessoryGroup.add(new THREE.Line(geo, stringMat));
+    const balloon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 14, 12),
+      new THREE.MeshStandardMaterial({ color: '#ff5d6c', roughness: 0.35 }),
+    );
+    balloon.position.set(0.24, 1.98, 0.14);
+    balloon.scale.y = 1.15;
+    accessoryGroup.add(balloon);
+  } else if (accessory === 'glasses') {
+    const glassesMat = new THREE.MeshStandardMaterial({ color: '#1a1a1a', roughness: 0.4, metalness: 0.3 });
+    for (const side of [-1, 1]) {
+      const lens = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.007, 5, 12), glassesMat);
+      lens.position.set(side * 0.058, 0.03, 0.149);
+      head.add(lens);
+    }
+    const bridge = new THREE.Mesh(boxGeo(0.04, 0.007, 0.007), glassesMat);
+    bridge.position.set(0, 0.03, 0.154);
+    head.add(bridge);
+  }
+
+  const scale = (profile?.scale ?? 1) * (0.94 + Math.random() * 0.12);
   g.scale.setScalar(scale);
-  g.userData.parts = { leftLeg, rightLeg, leftArm, rightArm, head, eyes, basket };
+  g.userData.parts = {
+    leftLeg,
+    rightLeg,
+    leftArm,
+    rightArm,
+    head,
+    eyes,
+    basket,
+    accessory,
+  };
   g.userData.basket = basket;
 
   return g;
@@ -68017,6 +68545,68 @@ function makeAlertSprite() {
   const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true });
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(0.42, 0.42, 1);
+  return sprite;
+}
+
+// ---------------------------------------------------------------------------
+//  Étiquette de prénom et bulle d'humeur des clients
+// ---------------------------------------------------------------------------
+const nameTextureCache = new Map();
+
+function makeNameSprite(name) {
+  let tex = nameTextureCache.get(name);
+  if (!tex) {
+    const c = makeCanvas(256, 72);
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 256, 72);
+    roundRect(ctx, 8, 8, 240, 56, 26);
+    ctx.fillStyle = 'rgba(8,14,24,0.82)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(159,231,255,0.5)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = '#eaf1fb';
+    ctx.font = '700 30px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(name, 128, 37);
+    tex = canvasTexture(c);
+    nameTextureCache.set(name, tex);
+  }
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(0.78, 0.22, 1);
+  return sprite;
+}
+
+const moodTextureCache = new Map();
+
+function makeMoodSprite(symbol, color = '#39e6a0') {
+  const key = `${symbol}|${color}`;
+  let tex = moodTextureCache.get(key);
+  if (!tex) {
+    const c = makeCanvas(128, 128);
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 128, 128);
+    ctx.beginPath();
+    ctx.arc(64, 64, 46, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(8,14,24,0.7)';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.fillStyle = '#08111e';
+    ctx.font = '900 62px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(symbol, 64, 68);
+    tex = canvasTexture(c);
+    moodTextureCache.set(key, tex);
+  }
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }),
+  );
+  sprite.scale.set(0.3, 0.3, 1);
   return sprite;
 }
 
@@ -68263,6 +68853,199 @@ function buildDecoMesh(item) {
     handle.rotation.z = Math.PI / 2;
     handle.position.set(0, h * 0.9, d * 0.48);
     g.add(handle);
+    return g;
+  }
+
+  if (item.model === 'fountain') {
+    const stone = new THREE.MeshStandardMaterial({ color: '#cfd8dc', roughness: 0.7 });
+    const water = new THREE.MeshStandardMaterial({
+      color: '#4fc3f7',
+      roughness: 0.15,
+      metalness: 0.2,
+      transparent: true,
+      opacity: 0.85,
+      emissive: '#0b3c52',
+      emissiveIntensity: 0.3,
+    });
+    const basin = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.48, w * 0.52, 0.3, 20), stone);
+    basin.position.y = 0.15;
+    g.add(basin);
+    const pool = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.42, w * 0.44, 0.05, 20), water);
+    pool.position.y = 0.31;
+    g.add(pool);
+    const column = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, h * 0.55, 12), stone);
+    column.position.y = h * 0.36;
+    g.add(column);
+    const topBowl = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.24, w * 0.2, 0.12, 16), stone);
+    topBowl.position.y = h * 0.66;
+    g.add(topBowl);
+    const topWater = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.2, w * 0.2, 0.04, 16), water);
+    topWater.position.y = h * 0.72;
+    g.add(topWater);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 5), water);
+      jet.position.set(Math.cos(a) * 0.08, h * 0.9, Math.sin(a) * 0.08);
+      jet.rotation.z = Math.cos(a) * 0.25;
+      jet.rotation.x = -Math.sin(a) * 0.25;
+      g.add(jet);
+    }
+    return g;
+  }
+
+  if (item.model === 'vending') {
+    const bodyMat = new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.55, metalness: 0.2 });
+    const body = new THREE.Mesh(boxGeo(w * 0.94, h * 0.94, d * 0.86), bodyMat);
+    body.position.y = h * 0.47;
+    g.add(body);
+    const glass = new THREE.Mesh(
+      new THREE.PlaneGeometry(w * 0.72, h * 0.5),
+      new THREE.MeshStandardMaterial({ color: '#cdeeff', roughness: 0.1, transparent: true, opacity: 0.35, metalness: 0.3 }),
+    );
+    glass.position.set(0, h * 0.62, d * 0.44);
+    g.add(glass);
+    const itemColors = ['#f59e0b', '#3b82f6', '#22c55e', '#ec4899', '#f97316', '#a855f7'];
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3; col++) {
+        const snack = new THREE.Mesh(
+          boxGeo(w * 0.13, h * 0.1, 0.03),
+          new THREE.MeshStandardMaterial({ color: itemColors[(row * 3 + col) % itemColors.length], roughness: 0.7 }),
+        );
+        snack.position.set((col - 1) * w * 0.22, h * 0.48 + row * h * 0.16, d * 0.43);
+        g.add(snack);
+      }
+    }
+    const glow = new THREE.Mesh(
+      new THREE.PlaneGeometry(w * 0.8, h * 0.16),
+      new THREE.MeshStandardMaterial({ color: '#9fe7ff', emissive: '#3b82f6', emissiveIntensity: 1.1 }),
+    );
+    glow.position.set(0, h * 0.9, d * 0.44);
+    g.add(glow);
+    const slot = new THREE.Mesh(boxGeo(w * 0.42, 0.12, 0.08), new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.7 }));
+    slot.position.set(0, h * 0.16, d * 0.45);
+    g.add(slot);
+    return g;
+  }
+
+  if (item.model === 'arcade') {
+    const cabinetMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.5, metalness: 0.3 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: '#ec4899', emissive: '#9d174d', emissiveIntensity: 0.8, roughness: 0.4 });
+    const base = new THREE.Mesh(boxGeo(w * 0.92, h * 0.62, d * 0.86), cabinetMat);
+    base.position.y = h * 0.31;
+    g.add(base);
+    const upper = new THREE.Mesh(boxGeo(w * 0.88, h * 0.4, d * 0.55), cabinetMat);
+    upper.position.set(0, h * 0.72, -d * 0.12);
+    g.add(upper);
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(w * 0.62, h * 0.26),
+      new THREE.MeshStandardMaterial({ color: '#0ea5e9', emissive: '#0369a1', emissiveIntensity: 1.2 }),
+    );
+    screen.position.set(0, h * 0.74, d * 0.17);
+    screen.rotation.x = -0.22;
+    g.add(screen);
+    const marquee = new THREE.Mesh(boxGeo(w * 0.7, h * 0.09, 0.04), accentMat);
+    marquee.position.set(0, h * 0.94, d * 0.1);
+    g.add(marquee);
+    const panel = new THREE.Mesh(boxGeo(w * 0.8, 0.06, d * 0.4), new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.5 }));
+    panel.position.set(0, h * 0.52, d * 0.28);
+    panel.rotation.x = 0.12;
+    g.add(panel);
+    for (const side of [-1, 1]) {
+      const button = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), accentMat);
+      button.position.set(side * 0.14, h * 0.56, d * 0.3);
+      g.add(button);
+    }
+    return g;
+  }
+
+  if (item.model === 'hanging') {
+    const ropeMat = new THREE.MeshStandardMaterial({ color: '#c9a227', roughness: 0.9 });
+    const potMat = new THREE.MeshStandardMaterial({ color: '#b56a4a', roughness: 0.9 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#3f8a4d', roughness: 1 });
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, h * 0.42, 5), ropeMat);
+    rope.position.y = h - h * 0.21;
+    g.add(rope);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.22, 12), potMat);
+    pot.position.y = h * 0.56;
+    g.add(pot);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.14 + Math.random() * 0.06, 8, 6), leafMat);
+      leaf.position.set(Math.cos(a) * 0.13, h * 0.48 - Math.random() * 0.12, Math.sin(a) * 0.13);
+      leaf.scale.set(1, 1.6, 1);
+      g.add(leaf);
+    }
+    for (let i = 0; i < 3; i++) {
+      const vine = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.32 + Math.random() * 0.2, 4), leafMat);
+      vine.position.set((Math.random() - 0.5) * 0.26, h * 0.38, (Math.random() - 0.5) * 0.26);
+      g.add(vine);
+    }
+    return g;
+  }
+
+  if (item.model === 'garland') {
+    const wireMat = new THREE.MeshBasicMaterial({ color: '#475569' });
+    const bulbColors = ['#f87171', '#fbbf24', '#34d399', '#60a5fa', '#c084fc'];
+    const bulbs = 9;
+    let prev = null;
+    for (let i = 0; i <= bulbs; i++) {
+      const t = i / bulbs;
+      const x = -w / 2 + w * t;
+      const y = 2.15 - Math.sin(t * Math.PI) * 0.28;
+      const point = new THREE.Vector3(x, y, 0);
+      if (prev) {
+        const seg = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([prev, point]),
+          wireMat,
+        );
+        g.add(seg);
+      }
+      prev = point;
+      if (i > 0 && i < bulbs) {
+        const bulb = new THREE.Mesh(
+          new THREE.SphereGeometry(0.055, 8, 6),
+          new THREE.MeshStandardMaterial({
+            color: bulbColors[i % bulbColors.length],
+            emissive: bulbColors[i % bulbColors.length],
+            emissiveIntensity: 1.1,
+          }),
+        );
+        bulb.position.copy(point);
+        bulb.position.y -= 0.06;
+        g.add(bulb);
+      }
+    }
+    return g;
+  }
+
+  if (item.model === 'welcome') {
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(w, 0.02, d),
+      new THREE.MeshStandardMaterial({ color: '#713f12', roughness: 1 }),
+    );
+    base.position.y = 0.011;
+    g.add(base);
+    const c = makeCanvas(512, 256);
+    const wctx = c.getContext('2d');
+    wctx.fillStyle = '#92400e';
+    wctx.fillRect(0, 0, 512, 256);
+    wctx.strokeStyle = '#fde68a';
+    wctx.lineWidth = 10;
+    wctx.strokeRect(14, 14, 484, 228);
+    wctx.fillStyle = '#fef3c7';
+    wctx.font = '900 66px Inter, system-ui, sans-serif';
+    wctx.textAlign = 'center';
+    wctx.textBaseline = 'middle';
+    wctx.fillText('BIENVENUE', 256, 118);
+    wctx.font = '700 30px Inter, system-ui, sans-serif';
+    wctx.fillText('★  SUPERMARCHÉ  ★', 256, 178);
+    const rug = new THREE.Mesh(
+      new THREE.PlaneGeometry(w * 0.94, d * 0.9),
+      new THREE.MeshStandardMaterial({ map: canvasTexture(c), roughness: 1 }),
+    );
+    rug.rotation.x = -Math.PI / 2;
+    rug.position.y = 0.023;
+    g.add(rug);
     return g;
   }
 
@@ -68737,7 +69520,8 @@ function buildWorld(scene) {
   // -------------------------------------------------------------------------
   //  Éclairage
   // -------------------------------------------------------------------------
-  scene.add(new THREE.HemisphereLight('#d8ecff', '#6b5a44', 1.35));
+  const hemi = new THREE.HemisphereLight('#d8ecff', '#6b5a44', 1.35);
+  scene.add(hemi);
 
   const sun = new THREE.DirectionalLight('#fff2d5', 2.1);
   sun.position.set(-8, 16, -26);
@@ -68747,6 +69531,10 @@ function buildWorld(scene) {
   const fill = new THREE.DirectionalLight('#cfe6ff', 0.5);
   fill.position.set(6, 10, 12);
   scene.add(fill);
+
+  refs.hemi = hemi;
+  refs.sun = sun;
+  refs.fill = fill;
 
   const lightMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
@@ -69044,6 +69832,11 @@ function buildWorld(scene) {
   scene.add(helpFrame);
 
   // -------------------------------------------------------------------------
+  //  Laboratoire (pièce verrouillée à 1 000 $)
+  // -------------------------------------------------------------------------
+  refs.lab = buildLaboratory(scene);
+
+  // -------------------------------------------------------------------------
   //  Helpers
   // -------------------------------------------------------------------------
   refs.addBox = addBox;
@@ -69051,6 +69844,211 @@ function buildWorld(scene) {
   refs.counter = counter;
   refs.floor = floor;
   return refs;
+}
+
+// ---------------------------------------------------------------------------
+//  Laboratoire : pièce vitrée verrouillée au fond à droite (1 000 $)
+// ---------------------------------------------------------------------------
+function buildLaboratory(scene) {
+  const group = new THREE.Group();
+  scene.add(group);
+
+  const { minX, maxX, minZ, maxZ, height, doorZ, doorWidth, station } = LAB;
+  const cx = (minX + maxX) / 2;
+  const cz = (minZ + maxZ) / 2;
+  const doorMinZ = doorZ - doorWidth / 2;
+  const doorMaxZ = doorZ + doorWidth / 2;
+
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: '#bdf3e6',
+    roughness: 0.08,
+    metalness: 0.2,
+    transparent: true,
+    opacity: 0.26,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const frameMat = new THREE.MeshStandardMaterial({ color: '#123f3a', roughness: 0.45, metalness: 0.55 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: '#d7f5ee', roughness: 0.55, metalness: 0.1 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.3, metalness: 0.7 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#111c26', roughness: 0.6 });
+
+  // sol carrelé menthe
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, maxZ - minZ), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(cx, 0.014, cz);
+  group.add(floor);
+  const stripe = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, 0.14), new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.7 }));
+  stripe.rotation.x = -Math.PI / 2;
+  stripe.position.set(cx, 0.016, minZ + 0.4);
+  group.add(stripe);
+
+  const addBar = (w, h, d, mat, x, y, z, parent = group) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  };
+
+  // paroi vitrée (panneau + cadre)
+  const addGlassWall = (x1, z1, x2, z2) => {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const mx = (x1 + x2) / 2;
+    const mz = (z1 + z2) / 2;
+    const angle = Math.atan2(z2 - z1, x2 - x1);
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(len, height - 0.18), glassMat);
+    glass.position.set(mx, height / 2, mz);
+    glass.rotation.y = -angle;
+    group.add(glass);
+    for (const y of [0.09, height - 0.09]) {
+      const bar = addBar(len, 0.09, 0.09, frameMat, mx, y, mz);
+      bar.rotation.y = -angle;
+    }
+    const posts = 5;
+    for (let i = 0; i <= posts; i++) {
+      const t = i / posts;
+      const px = x1 + (x2 - x1) * t;
+      const pz = z1 + (z2 - z1) * t;
+      addBar(0.08, height, 0.08, frameMat, px, height / 2, pz);
+    }
+  };
+
+  // façade avant et parois latérales (la droite et l'arrière sont les murs du magasin)
+  addGlassWall(minX, minZ, maxX, minZ);
+  addGlassWall(minX, minZ, minX, doorMinZ);
+  addGlassWall(minX, doorMaxZ, minX, maxZ);
+
+  // porte vitrée ouvrable (pivot à l'angle)
+  const doorPivot = new THREE.Group();
+  doorPivot.position.set(minX, 0, doorMaxZ);
+  group.add(doorPivot);
+  const doorLocalZ = -(doorWidth / 2);
+  const doorGlass = new THREE.Mesh(new THREE.PlaneGeometry(doorWidth - 0.12, height - 0.3), glassMat);
+  doorGlass.rotation.y = Math.PI / 2;
+  doorGlass.position.set(0, height / 2, doorLocalZ);
+  doorPivot.add(doorGlass);
+  for (const y of [0.15, height - 0.15]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, doorWidth), frameMat);
+    bar.position.set(0, y, doorLocalZ);
+    doorPivot.add(bar);
+  }
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.36, 0.05), steelMat);
+  handle.position.set(0.06, 1.15, doorLocalZ + doorWidth * 0.28);
+  doorPivot.add(handle);
+
+  // néon « LABO » au-dessus de la porte
+  const neonCanvas = makeCanvas(512, 160);
+  const nctx = neonCanvas.getContext('2d');
+  nctx.fillStyle = '#08111e';
+  nctx.fillRect(0, 0, 512, 160);
+  nctx.strokeStyle = '#39e6a0';
+  nctx.lineWidth = 8;
+  nctx.strokeRect(10, 10, 492, 140);
+  nctx.fillStyle = '#7ff0c0';
+  nctx.font = '900 74px Inter, system-ui, sans-serif';
+  nctx.textAlign = 'center';
+  nctx.textBaseline = 'middle';
+  nctx.fillText('LABO', 256, 82);
+  const neon = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35, 0.42),
+    new THREE.MeshStandardMaterial({
+      map: canvasTexture(neonCanvas),
+      emissive: '#39e6a0',
+      emissiveIntensity: 0.6,
+      roughness: 0.6,
+    }),
+  );
+  neon.position.set(minX + 0.02, height + 0.22, doorZ);
+  neon.rotation.y = -Math.PI / 2;
+  group.add(neon);
+
+  // voyant « verrouillé » au-dessus de la porte
+  const lockLightMat = new THREE.MeshStandardMaterial({
+    color: '#ff5d6c',
+    emissive: '#ff2d3d',
+    emissiveIntensity: 1.4,
+  });
+  const lockLight = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10), lockLightMat);
+  lockLight.position.set(minX - 0.06, height - 0.12, doorZ);
+  group.add(lockLight);
+
+  // établi de mixage
+  const stationW = 1.7;
+  const stationD = 0.8;
+  const counterH = 1.0;
+  const counter = addBar(stationW, counterH, stationD, new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.6 }), station.x, counterH / 2, station.z);
+  const top = addBar(stationW + 0.12, 0.08, stationD + 0.12, steelMat, station.x, counterH + 0.04, station.z);
+  const panelBand = addBar(stationW - 0.1, 0.2, 0.04, new THREE.MeshStandardMaterial({ color: '#34d399', emissive: '#065f46', emissiveIntensity: 0.6 }), station.x, counterH - 0.24, station.z - stationD / 2 - 0.02);
+
+  // cuve du mixeur + colonne + buse
+  const bowl = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.26, 0.18, 0.34, 16),
+    new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.15, metalness: 0.85 }),
+  );
+  bowl.position.set(station.x - 0.22, counterH + 0.25, station.z);
+  group.add(bowl);
+  const mix = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.2, 0.2, 0.05, 16),
+    new THREE.MeshStandardMaterial({ color: '#a7f3d0', emissive: '#10b981', emissiveIntensity: 1.1, transparent: true, opacity: 0.9 }),
+  );
+  mix.position.set(station.x - 0.22, counterH + 0.37, station.z);
+  group.add(mix);
+  const column = addBar(0.12, 0.95, 0.12, steelMat, station.x + 0.36, counterH + 0.48, station.z);
+  const arm = addBar(0.42, 0.12, 0.14, steelMat, station.x + 0.18, counterH + 0.92, station.z);
+  const nozzle = addBar(0.09, 0.22, 0.09, steelMat, station.x - 0.02, counterH + 0.78, station.z);
+  const button = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.05, 0.03, 12),
+    new THREE.MeshStandardMaterial({ color: '#ffd76e', emissive: '#b45309', emissiveIntensity: 1.2 }),
+  );
+  button.position.set(station.x + 0.1, counterH + 0.09, station.z - stationD / 2 + 0.12);
+  group.add(button);
+
+  // bocaux colorés sur une étagère murale
+  const jarColors = ['#f59e0b', '#ec4899', '#22c55e', '#3b82f6', '#a855f7', '#f97316'];
+  const shelf = addBar(1.5, 0.06, 0.3, steelMat, cx + 0.4, 1.72, maxZ - 0.25);
+  for (let i = 0; i < 6; i++) {
+    const jar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.07, 0.07, 0.2, 10),
+      new THREE.MeshStandardMaterial({ color: jarColors[i], roughness: 0.35, transparent: true, opacity: 0.9 }),
+    );
+    jar.position.set(cx - 0.25 + i * 0.22, 1.86, maxZ - 0.25);
+    group.add(jar);
+  }
+
+  // éclairage du laboratoire
+  const lampMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    emissive: '#a7f3d0',
+    emissiveIntensity: 1.8,
+    roughness: 0.4,
+  });
+  const lamp = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.28), lampMat);
+  lamp.rotation.x = Math.PI / 2;
+  lamp.position.set(cx, height - 0.06, cz);
+  group.add(lamp);
+  const labLight = new THREE.PointLight('#a7f3d0', 0.9, 7, 2);
+  labLight.position.set(cx, height - 0.35, cz);
+  group.add(labLight);
+
+  return {
+    group,
+    floor,
+    glassMat,
+    frameMat,
+    doorPivot,
+    doorGlass,
+    lockLight,
+    lockLightMat,
+    neon,
+    lamp,
+    labLight,
+    counter,
+    bowl,
+    station,
+    doorMount: new THREE.Vector3(minX - 0.06, 1.5, doorZ),
+    stationMount: new THREE.Vector3(station.x, 1.42, station.z - stationD / 2 - 0.06),
+    cratesAt: new THREE.Vector3(station.x, 0.22, station.z - 1.15),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -69458,6 +70456,23 @@ function drawHUD(panel, game) {
   panel.text(String(game.stats.thievesCaught), 990, 100, { size: 52, color: UI.text });
   panel.text('ATTRAPÉS', 990, 142, { size: 18, color: UI.muted, bold: false });
 
+  // réputation
+  panel.text('RÉPUTATION', 610, 162, { size: 16, color: UI.muted });
+  panel.text(`${game.reputation.toFixed(1)} / 5`, 830, 162, {
+    size: 17,
+    color: UI.amber,
+    align: 'right',
+  });
+  roundRect(ctx, 610, 172, 220, 10, 5);
+  ctx.fillStyle = 'rgba(255,255,255,0.1)';
+  ctx.fill();
+  const repFrac = Math.max(0, Math.min(1, game.reputation / 5));
+  if (repFrac > 0) {
+    roundRect(ctx, 610, 172, Math.max(5, 220 * repFrac), 10, 5);
+    ctx.fillStyle = repFrac > 0.66 ? UI.green : repFrac > 0.33 ? UI.amber : UI.red;
+    ctx.fill();
+  }
+
   // alerte voleur
   if (game.activeThieves() > 0) {
     const flash = 0.55 + Math.sin(performance.now() * 0.012) * 0.45;
@@ -69482,6 +70497,25 @@ function drawHUD(panel, game) {
       color: game.toast.color || UI.text,
       align: 'center',
     });
+  }
+
+  // objectif du jour
+  const goal = game.objective;
+  if (goal) {
+    roundRect(ctx, 34, 254, W - 68, 34, 10);
+    ctx.fillStyle = goal.done ? 'rgba(57,230,160,0.16)' : 'rgba(255,255,255,0.055)';
+    ctx.fill();
+    panel.text(`OBJECTIF : ${goal.label}`, 48, 271, {
+      size: 17,
+      color: goal.done ? UI.green : UI.text,
+      bold: false,
+    });
+    panel.text(
+      goal.done ? '✓ terminé' : `${Math.min(goal.progress, goal.target)}/${goal.target}`,
+      W - 48,
+      271,
+      { size: 17, color: goal.done ? UI.green : UI.muted, align: 'right' },
+    );
   }
 }
 
@@ -69529,23 +70563,25 @@ function drawTerminal(panel, game) {
 
     const rows = [
       ['Recettes', money(game.daySummary.revenue)],
+      ['Clients servis', `${game.daySummary.customers}`],
       ['Articles vendus', `${game.daySummary.sold}`],
       ['Voleurs attrapés', `${game.daySummary.caught}`],
       ['Vols subis', `${game.daySummary.stolen}`],
-      ['Loyer à payer', money(TUNING.rent)],
+      ['Clients détroussés', `${game.daySummary.robbed || 0}`],
+      ['Pourboires', money(game.daySummary.tips)],
     ];
     rows.forEach(([label, value], i) => {
-      const y = 330 + i * 54;
-      panel.text(label, 48, y, { size: 25, color: UI.muted, bold: false });
-      panel.text(value, 636, y, { size: 27, color: UI.text, align: 'right' });
+      const y = 322 + i * 44;
+      panel.text(label, 48, y, { size: 24, color: UI.muted, bold: false });
+      panel.text(value, 636, y, { size: 26, color: UI.text, align: 'right' });
     });
 
-    panel.text('Fermez le magasin, attendez les clients,', 48, 618, {
+    panel.text(`Produits créés au labo : ${game.daySummary.mixed}`, 48, 616, {
       size: 20,
-      color: UI.muted,
+      color: game.daySummary.mixed > 0 ? UI.green : UI.muted,
       bold: false,
     });
-    panel.text('puis utilisez JOUR SUIVANT →', 48, 646, {
+    panel.text('puis utilisez JOUR SUIVANT →', 48, 644, {
       size: 20,
       color: UI.muted,
       bold: false,
@@ -69558,14 +70594,15 @@ function drawTerminal(panel, game) {
 
     const startX = 24;
     const startY = 148;
-    const bw = 306;
-    const bh = 150;
-    const gap = 16;
+    const gap = 8;
+    const cols = 3;
+    const bw = 206;
+    const bh = 104;
     PRODUCTS.forEach((p, i) => {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
+      const col = i % cols;
+      const row = Math.floor(i / cols);
       const x = startX + col * (bw + gap);
-      const y = startY + row * (bh + 12);
+      const y = startY + row * (bh + gap);
       const pending = game.pendingOrdersFor(p.id);
       const stock = game.shelfStock(p.id);
       const disabled = game.money < p.cost * TUNING.orderSize;
@@ -69575,15 +70612,52 @@ function drawTerminal(panel, game) {
         y,
         w: bw,
         h: bh,
-        label: `${p.name}  ·  ${money(p.cost * TUNING.orderSize)}`,
-        sub: `Rayon : ${stock}   ·   En route : ${pending}`,
+        label: `${p.name} · ${money(p.cost * TUNING.orderSize)}`,
+        sub: `Rayon ${stock} · En route ${pending}`,
         color: p.dark,
         textColor: '#ffffff',
         disabled,
         onClick: () => game.orderProduct(p.id),
-        fontSize: 30,
+        fontSize: 17,
       });
     });
+
+    // bannière laboratoire, sous la grille
+    const bannerY = 594;
+    if (game.lab.owned) {
+      roundRect(ctx, 24, bannerY, 644, 80, 14);
+      ctx.fillStyle = 'rgba(18,63,58,0.92)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(57,230,160,0.55)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      panel.text('LABORATOIRE OUVERT', 40, bannerY + 30, {
+        size: 22,
+        color: '#a7f3d0',
+      });
+      panel.text(
+        `${game.lab.discovered.size}/${RECIPES.length} recettes · mélangez à la station`,
+        40,
+        bannerY + 58,
+        { size: 17, color: UI.muted, bold: false },
+      );
+    } else {
+      const affordable = game.money >= LAB.cost;
+      panel.button({
+        id: 'buy-lab-terminal',
+        x: 24,
+        y: bannerY,
+        w: 644,
+        h: 80,
+        label: `OUVRIR LE LABORATOIRE · ${money(LAB.cost)}`,
+        sub: 'Mélangez 2 produits pour créer des produits maison',
+        color: affordable ? '#123f3a' : '#3a2230',
+        textColor: affordable ? '#a7f3d0' : UI.red,
+        disabled: !affordable,
+        onClick: () => game.buyLab(),
+        fontSize: 23,
+      });
+    }
   }
 
   // colonne de droite
@@ -69592,82 +70666,104 @@ function drawTerminal(panel, game) {
     drawBuildPanel(panel, game, rx, W, H);
     return;
   }
-  panel.text('GESTION', rx, 126, { size: 24, color: UI.muted });
+  panel.text('GESTION', rx, 120, { size: 22, color: UI.muted });
 
   const owned = game.shelves.filter((s) => s.owned).length + game.furniture.length;
   const cheapest = Math.min(...FURNITURE_CATALOG.map((item) => item.price));
   panel.button({
     id: 'build-mode',
     x: rx,
-    y: 148,
+    y: 140,
     w: W - rx - 24,
-    h: 120,
+    h: 88,
     label: '＋ CONSTRUCTION',
     sub: `${owned} meubles · dès ${money(cheapest)}`,
     color: '#244a3b',
     onClick: () => game.toggleBuildMode(),
-    fontSize: 27,
+    fontSize: 24,
   });
 
   panel.button({
     id: 'toggle-sign',
     x: rx,
-    y: 282,
+    y: 236,
     w: W - rx - 24,
-    h: 104,
+    h: 80,
     label: game.isOpen ? 'TOURNER → FERMER' : 'TOURNER → OUVRIR',
-    sub: 'Ou utilisez le panneau à l’entrée',
+    sub: 'Ou panneau à l’entrée',
     color: game.isOpen ? '#4a2430' : '#1f4a35',
     onClick: () => game.toggleSign(),
-    fontSize: 25,
+    fontSize: 21,
   });
 
   const dayOver = game.canNextDay();
-  let nextDayHint;
-  if (dayOver) nextDayHint = `Loyer à payer : ${money(TUNING.rent)}`;
-  else if (game.isOpen) nextDayHint = 'Fermez le magasin d’abord';
-  else if (game.customers.count > 0)
-    nextDayHint = `Attente des clients (${game.customers.count})`;
-  else if (game.sale.customer) nextDayHint = 'Terminez la vente en cours';
-  else nextDayHint = 'Attendez la fin de la journée';
   panel.button({
     id: 'next-day',
     x: rx,
-    y: 400,
+    y: 324,
     w: W - rx - 24,
-    h: 104,
+    h: 80,
     label: 'JOUR SUIVANT',
-    sub: nextDayHint,
+    sub: dayOver ? `Loyer : ${money(TUNING.rent)}` : 'Fermez le magasin',
     color: '#2b3f6b',
     disabled: !dayOver,
     onClick: () => game.nextDay(),
-    fontSize: 28,
+    fontSize: 23,
   });
 
-  // infos livraison / résumé
+  // encart promotion / réputation / objectif / livraisons
   ctx.fillStyle = UI.panel;
-  roundRect(ctx, rx, 520, W - rx - 24, 168, 14);
+  roundRect(ctx, rx, 416, W - rx - 24, 272, 14);
   ctx.fill();
-  panel.text('LIVRAISONS', rx + 18, 548, { size: 20, color: UI.muted });
+  const px = rx + 16;
+  const pw = W - rx - 24 - 32;
+
+  panel.text('★ PRODUIT EN PROMO', px, 442, { size: 15, color: UI.amber });
+  panel.text(PRODUCT_BY_ID[game.promo.productId]?.name || '—', px, 470, {
+    size: 22,
+    color: '#ffd27d',
+  });
+
+  panel.text('RÉPUTATION', px, 506, { size: 15, color: UI.muted });
+  panel.text(`${game.reputation.toFixed(1)} / 5`, W - 26, 506, {
+    size: 17,
+    color: UI.text,
+    align: 'right',
+  });
+  roundRect(ctx, px, 518, pw, 12, 6);
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.fill();
+  const repFrac = Math.max(0, Math.min(1, game.reputation / 5));
+  if (repFrac > 0) {
+    roundRect(ctx, px, 518, Math.max(6, pw * repFrac), 12, 6);
+    ctx.fillStyle = repFrac > 0.66 ? UI.green : repFrac > 0.33 ? UI.amber : UI.red;
+    ctx.fill();
+  }
+
+  const o = game.objective;
+  panel.text('OBJECTIF DU JOUR', px, 556, { size: 15, color: UI.muted });
+  if (o) {
+    panel.text(o.label, px, 582, {
+      size: 16,
+      color: o.done ? UI.green : UI.text,
+    });
+    panel.text(o.done ? '✓' : `${Math.min(o.progress, o.target)}/${o.target}`, W - 26, 582, {
+      size: 16,
+      color: o.done ? UI.green : UI.muted,
+      align: 'right',
+    });
+  }
+
   const pending = game.orders.length;
+  panel.text('LIVRAISONS', px, 624, { size: 15, color: UI.muted });
   panel.text(
-    pending > 0 ? `${pending} caisse(s) en route` : 'Aucune livraison en route',
-    rx + 18,
-    584,
-    { size: 24, color: pending ? UI.amber : UI.text },
+    pending > 0 ? `${pending} caisse(s) en route` : 'Aucune en route',
+    px,
+    650,
+    { size: 18, color: pending ? UI.amber : UI.text },
   );
-  panel.text('Déposez les caisses', rx + 18, 622, {
-    size: 20,
-    color: UI.muted,
-    bold: false,
-  });
-  panel.text('sur les étagères.', rx + 18, 650, {
-    size: 20,
-    color: UI.muted,
-    bold: false,
-  });
-  panel.text('Touchez avec la caisse.', rx + 18, 678, {
-    size: 18,
+  panel.text('Touchez une étagère avec la caisse.', px, 676, {
+    size: 14,
     color: '#6e7f99',
     bold: false,
   });
@@ -69684,10 +70780,10 @@ function drawBuildCatalog(panel, game) {
 
   const startX = 24;
   const startY = 148;
-  const cols = 3;
-  const gap = 10;
-  const cellW = 202;
-  const cellH = 142;
+  const cols = 4;
+  const gap = 8;
+  const cellW = 156;
+  const cellH = 138;
 
   FURNITURE_CATALOG.forEach((item, i) => {
     const col = i % cols;
@@ -69900,6 +70996,20 @@ function drawShelfTag(panel, shelf) {
     align: 'right',
   });
 
+  if (shelf.game?.promo?.productId === shelf.product.id) {
+    roundRect(ctx, W - 126, 50, 102, 26, 8);
+    ctx.fillStyle = 'rgba(255,183,77,0.2)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,183,77,0.7)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    panel.text('★ PROMO', W - 75, 63, {
+      size: 15,
+      color: '#ffd27d',
+      align: 'center',
+    });
+  }
+
   const priceText = money(shelf.price);
   const priceSize = priceText.length > 16 ? 30 : priceText.length > 12 ? 38 : 52;
   panel.text(priceText, 24, 96, { size: priceSize, color: UI.text });
@@ -70035,6 +71145,261 @@ function drawPriceEditor(panel, shelf) {
     fontSize: 20,
     align: 'center',
     onClick: () => shelf.closePriceEditor(true),
+  });
+}
+
+// ---------------------------------------------------------------------------
+//  Laboratoire : panneau d'achat (porte) et console de mixage
+// ---------------------------------------------------------------------------
+function drawLabDoor(panel, game) {
+  const ctx = panel.clear();
+  const W = panel.pixelWidth;
+  const H = panel.pixelHeight;
+
+  roundRect(ctx, 0, 0, W, H, 26);
+  ctx.fillStyle = 'rgba(6,17,20,0.96)';
+  ctx.fill();
+  ctx.strokeStyle = game.lab.owned ? 'rgba(57,230,160,0.65)' : 'rgba(159,231,255,0.35)';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  panel.text('LABORATOIRE', W / 2, 56, {
+    size: 34,
+    color: '#a7f3d0',
+    align: 'center',
+  });
+  panel.text('MÉLANGEZ · CRÉEZ', W / 2, 96, {
+    size: 17,
+    color: UI.muted,
+    align: 'center',
+    bold: false,
+  });
+
+  if (game.lab.owned) {
+    panel.text('OUVERT', W / 2, 168, { size: 50, color: UI.green, align: 'center' });
+    panel.text(
+      `${game.lab.discovered.size} / ${RECIPES.length} recettes découvertes`,
+      W / 2,
+      216,
+      { size: 20, color: UI.text, align: 'center' },
+    );
+    panel.text('Entrez et utilisez la station', W / 2, 256, {
+      size: 19,
+      color: UI.muted,
+      align: 'center',
+      bold: false,
+    });
+
+    const discovered = RECIPES.filter((r) => game.lab.discovered.has(r.id)).slice(0, 5);
+    discovered.forEach((r, i) => {
+      panel.text(r.name, W / 2, 316 + i * 34, {
+        size: 20,
+        color: r.color,
+        align: 'center',
+      });
+    });
+
+    panel.text('Le laboratoire est à vous.', W / 2, H - 74, {
+      size: 18,
+      color: '#7ff0c0',
+      align: 'center',
+      bold: false,
+    });
+    return;
+  }
+
+  panel.text('PRIX D’OUVERTURE', W / 2, 146, {
+    size: 18,
+    color: UI.muted,
+    align: 'center',
+  });
+  panel.text(money(LAB.cost), W / 2, 208, {
+    size: 58,
+    color: UI.amber,
+    align: 'center',
+  });
+  panel.text('1 gondole offerte', W / 2, 258, {
+    size: 20,
+    color: '#ffd27d',
+    align: 'center',
+    bold: false,
+  });
+  panel.text('10 recettes à découvrir', W / 2, 292, {
+    size: 20,
+    color: UI.text,
+    align: 'center',
+    bold: false,
+  });
+  panel.text('deux produits = un produit maison', W / 2, 326, {
+    size: 16,
+    color: UI.muted,
+    align: 'center',
+    bold: false,
+  });
+
+  const affordable = game.money >= LAB.cost;
+  panel.button({
+    id: 'buy-lab-door',
+    x: 30,
+    y: H - 270,
+    w: W - 60,
+    h: 120,
+    label: 'ACHETER LE LABO',
+    sub: affordable ? money(LAB.cost) : `Il manque ${money(LAB.cost - game.money)}`,
+    color: affordable ? '#123f3a' : '#3a2230',
+    textColor: affordable ? '#a7f3d0' : UI.red,
+    disabled: !affordable,
+    onClick: () => game.buyLab(),
+    fontSize: 30,
+  });
+
+  panel.text('Une pièce privée rien que pour vous.', W / 2, H - 106, {
+    size: 17,
+    color: UI.muted,
+    align: 'center',
+    bold: false,
+  });
+  panel.text('Mélangez 2 produits en rayon.', W / 2, H - 74, {
+    size: 17,
+    color: '#7ff0c0',
+    align: 'center',
+    bold: false,
+  });
+}
+
+function drawLab(panel, game) {
+  const ctx = panel.clear();
+  const W = panel.pixelWidth;
+  const H = panel.pixelHeight;
+
+  roundRect(ctx, 0, 0, W, H, 26);
+  ctx.fillStyle = 'rgba(6,17,20,0.96)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(57,230,160,0.55)';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  panel.text('STATION DE MIXAGE', 28, 44, { size: 30, color: '#a7f3d0' });
+  panel.text(money(game.money), W - 28, 44, {
+    size: 26,
+    color: game.money < 0 ? UI.red : UI.green,
+    align: 'right',
+  });
+
+  // deux emplacements d'ingrédients
+  const slotW = 380;
+  const slotH = 66;
+  const slotY = 78;
+  for (let i = 0; i < 2; i++) {
+    const x = 28 + i * (slotW + 20);
+    roundRect(ctx, x, slotY, slotW, slotH, 12);
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(57,230,160,0.45)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    const id = game.lab.ingredients[i];
+    if (id) {
+      const product = PRODUCT_BY_ID[id];
+      panel.text(product.name, x + 18, slotY + 36, {
+        size: 24,
+        color: product.color,
+      });
+    } else {
+      panel.text(i === 0 ? 'Ingrédient 1' : 'Ingrédient 2', x + 18, slotY + 36, {
+        size: 22,
+        color: '#56657a',
+        bold: false,
+      });
+    }
+  }
+
+  panel.text('CHOISISSEZ 2 PRODUITS EN RAYON', 28, 174, {
+    size: 18,
+    color: UI.muted,
+  });
+
+  const cols = 5;
+  const gap = 10;
+  const cellW = 162;
+  const cellH = 74;
+  const startX = 24;
+  const startY = 190;
+  PRODUCTS.forEach((p, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x = startX + col * (cellW + gap);
+    const y = startY + row * (cellH + gap);
+    const selected = game.lab.ingredients.includes(p.id);
+    const stock = game.shelfStock(p.id);
+    panel.button({
+      id: `lab-ing-${p.id}`,
+      x,
+      y,
+      w: cellW,
+      h: cellH,
+      label: p.name,
+      sub: `Stock : ${stock}`,
+      color: selected ? '#1f6f5c' : p.dark,
+      textColor: '#ffffff',
+      fontSize: 19,
+      disabled: stock <= 0,
+      onClick: () => game.labAddIngredient(p.id),
+    });
+    if (selected) {
+      roundRect(ctx, x - 3, y - 3, cellW + 6, cellH + 6, 12);
+      ctx.strokeStyle = '#7ff0c0';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+  });
+
+  const actionY = 370;
+  panel.button({
+    id: 'lab-mix',
+    x: 24,
+    y: actionY,
+    w: 560,
+    h: 78,
+    label: 'MÉLANGER',
+    color: '#123f3a',
+    textColor: '#a7f3d0',
+    fontSize: 28,
+    disabled: game.lab.ingredients.length !== 2,
+    onClick: () => game.labMix(),
+  });
+  panel.button({
+    id: 'lab-clear',
+    x: 596,
+    y: actionY,
+    w: 280,
+    h: 78,
+    label: 'VIDER',
+    color: '#3a2230',
+    textColor: UI.red,
+    fontSize: 24,
+    onClick: () => game.labClear(),
+  });
+
+  const message = game.lab.message || 'Astuce : cherche les bonnes associations.';
+  panel.text(message, 28, 494, {
+    size: 20,
+    color: game.lab.message ? '#ffd27d' : '#56657a',
+    bold: !!game.lab.message,
+  });
+
+  panel.text('RECETTES', 28, 534, { size: 18, color: UI.muted });
+  RECIPES.forEach((recipe, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x = startX + col * (cellW + gap);
+    const y = 552 + row * 30;
+    const found = game.lab.discovered.has(recipe.id);
+    panel.text(found ? recipe.name : '???', x, y, {
+      size: 16,
+      color: found ? recipe.color : '#56657a',
+      bold: found,
+    });
   });
 }
 
@@ -70418,10 +71783,15 @@ function drawHelp(panel) {
   for (const [title, sub, color] of lines) {
     panel.text(title, 34, y, { size: 25, color });
     panel.text(sub, 34, y + 28, { size: 18, color: '#3f3f46', bold: false });
-    y += 70;
+    y += 60;
   }
-  panel.text('Gâchette = interagir · Poignée = porter / lancer · R = tourner', 34, H - 22, {
-    size: 17,
+  panel.text('VR : mains au sol = avancer · murs/meubles = grimper · mains vers le bas = sauter', 34, H - 46, {
+    size: 16,
+    color: '#0f766e',
+    bold: false,
+  });
+  panel.text('Gâchette = interagir / frapper (voler) · Poignée = porter / lancer · R = tourner', 34, H - 20, {
+    size: 16,
     color: '#52525b',
     bold: false,
   });
@@ -70676,18 +72046,6 @@ class CustomerManager {
     customer.dispose?.();
   }
 
-  // Fermeture du magasin : on vide la file et tout le monde prend la sortie.
-  closeShop() {
-    if (this.game.sale.customer) this.game.cancelSale(this.game.sale.customer);
-    this.queue.length = 0;
-    for (const c of [...this.customers]) {
-      c.queueIndex = -1;
-      c.inSale = false;
-      if (c.removeMe || c.ragdoll) continue;
-      if (c.state !== 'leaving' && c.state !== 'fleeing') c.leaveAngry(true);
-    }
-  }
-
   availableShelves(thief) {
     return this.game.shelves.filter((s) => {
       if (!s.owned || !s.product || s.stock <= 0) return false;
@@ -70701,11 +72059,13 @@ class CustomerManager {
     const available = this.availableShelves(thief);
     if (available.length === 0) return false;
 
-    const customer = new Customer(this, { thief });
+    const profile = pickCustomerProfile();
+    const customer = new Customer(this, { thief, profile });
     const shuffled = [...available].sort(() => Math.random() - 0.5);
-    const wanted = thief
+    let wanted = thief
       ? 1
       : 1 + (Math.random() < 0.55 ? 1 : 0) + (Math.random() < 0.2 ? 1 : 0);
+    wanted = Math.max(1, Math.min(3, wanted + (profile.extra || 0)));
     customer.targetShelves = shuffled.slice(0, Math.min(wanted, 3));
 
     customer.group.position.set(-0.9 + Math.random() * 1.8, 0, -14.4);
@@ -70806,12 +72166,24 @@ class CustomerManager {
 //  Un client
 // ---------------------------------------------------------------------------
 class Customer {
-  constructor(manager, { thief }) {
+  constructor(manager, { thief, profile = null }) {
     this.manager = manager;
     this.game = manager.game;
     this.thief = thief;
-    this.group = createPerson({ thief });
+    this.profile = profile || CUSTOMER_PROFILES[0];
+    this.firstName = pickFirstName();
+    // Portefeuille : on peut le voler en frappant le client.
+    this.wallet = 4 + Math.random() * 12;
+    this.robbed = false;
+    this.group = createPerson({ thief, profile: this.profile });
     this.group.userData.customer = this;
+
+    // étiquette de prénom + bulle d'humeur
+    this.nameSprite = makeNameSprite(this.firstName);
+    this.nameSprite.position.y = 2.05;
+    this.group.add(this.nameSprite);
+    this.moodSprite = null;
+    this.moodUntil = 0;
 
     this.state = 'enter';
     this.items = [];
@@ -70819,7 +72191,10 @@ class Customer {
     this.currentRow = 0;
     this.path = [];
     this.onArrive = null;
-    this.speed = thief ? TUNING.thiefSpeed : TUNING.customerSpeed;
+    this.speed = thief
+      ? TUNING.thiefSpeed
+      : TUNING.customerSpeed * (this.profile.speed || 1);
+    this.patience = TUNING.patience * (this.profile.patience || 1);
     this.walkPhase = Math.random() * 6;
     this.waitTime = 0;
     this.browseTime = 0;
@@ -70853,15 +72228,26 @@ class Customer {
     this.blinkAnim = 0;
     this.stuckTime = 0;
     this.stuckCount = 0;
-    this.exitStuckTime = 0;
-    this.lastExitX = this.group.position.x;
-    this.lastExitZ = this.group.position.z;
     this.lastMoveX = this.group.position.x;
     this.lastMoveZ = this.group.position.z;
   }
 
   get position() {
     return this.group.position;
+  }
+
+  setMood(symbol, color = '#39e6a0', duration = 2.4) {
+    if (!this.moodSprite) {
+      this.moodSprite = makeMoodSprite(symbol, color);
+      this.moodSprite.position.set(0.26, 1.78, 0.05);
+      this.group.add(this.moodSprite);
+    } else {
+      const next = makeMoodSprite(symbol, color);
+      this.moodSprite.material.map = next.material.map;
+      this.moodSprite.material.needsUpdate = true;
+    }
+    this.moodSprite.visible = true;
+    this.moodUntil = this.manager.time + duration;
   }
 
   setPath(points, onArrive = null) {
@@ -70877,16 +72263,6 @@ class Customer {
     if (this.ragdoll) {
       this.updateRagdoll(dt);
       return;
-    }
-
-    // Magasin fermé (19:00) : tout client encore à l'intérieur doit sortir,
-    // sinon il reste planté devant la caisse et bloque la journée suivante.
-    if (
-      this.game.dayOver &&
-      this.state !== 'leaving' &&
-      this.state !== 'fleeing'
-    ) {
-      this.leaveAngry(true);
     }
 
     if (this.stunTimer > 0) {
@@ -70911,7 +72287,7 @@ class Customer {
         this.game.resolveCircle(g.position, 0.34, { allowDoor: true });
         const targetYaw = Math.atan2(dx, dz);
         g.rotation.y = lerpAngle(g.rotation.y, targetYaw, 1 - Math.exp(-10 * dt));
-        this.walkPhase += dt * (this.thief ? 14 : 8.5);
+        this.walkPhase += dt * (this.thief ? 14 : 8.5) * (this.profile?.speed || 1);
       }
     }
 
@@ -70958,41 +72334,6 @@ class Customer {
       this.lastMoveZ = g.position.z;
     }
 
-    // Anti-blocage à la sortie : si un client « marche » sur place sur le
-    // seuil (porte étroite, objet poussé, angle…), on le recadre vers l'axe
-    // de la porte puis on le fait sortir. Sans ça, il bloquait la journée.
-    if (
-      moving &&
-      (this.state === 'leaving' || this.state === 'fleeing') &&
-      this.path.length > 0
-    ) {
-      const travelled = Math.hypot(
-        g.position.x - this.lastExitX,
-        g.position.z - this.lastExitZ,
-      );
-      this.lastExitX = g.position.x;
-      this.lastExitZ = g.position.z;
-      if (travelled < this.speed * dt * 0.25) this.exitStuckTime += dt;
-      else this.exitStuckTime = 0;
-
-      if (this.exitStuckTime > 2) {
-        this.exitStuckTime = 0;
-        if (g.position.z < ROOM.minZ - 0.8) {
-          this.finishExit();
-        } else {
-          const exitPoints =
-            g.position.z < -10.3
-              ? [{ x: 0, z: -14.8 }]
-              : [{ x: 0, z: -10.3 }, { x: 0, z: -14.8 }];
-          this.setPath(exitPoints, () => this.finishExit());
-        }
-      }
-    } else {
-      this.exitStuckTime = 0;
-      this.lastExitX = g.position.x;
-      this.lastExitZ = g.position.z;
-    }
-
     // animation de marche
     const parts = g.userData.parts;
     if (parts) {
@@ -71024,6 +72365,13 @@ class Customer {
       this.alert.material.rotation = Math.sin(this.manager.time * 4) * 0.15;
     }
 
+    if (this.moodSprite && this.moodSprite.visible && this.manager.time > this.moodUntil) {
+      this.moodSprite.visible = false;
+    }
+    if (this.nameSprite) {
+      this.nameSprite.position.y = 2.05 + Math.sin(this.manager.time * 2 + this.walkPhase * 0.2) * 0.015;
+    }
+
     switch (this.state) {
       case 'browse': {
         this.browseTime -= dt;
@@ -71040,7 +72388,7 @@ class Customer {
       }
       case 'waiting': {
         this.waitTime += dt;
-        if (!this.inSale && this.waitTime > TUNING.patience) {
+        if (!this.inSale && this.waitTime > this.patience) {
           this.leaveAngry();
         }
         break;
@@ -71085,7 +72433,11 @@ class Customer {
     const ratio = shelf.price / base;
     const excess = Math.max(0, ratio - 1);
     // Pile ou face caché : ×2 le prix de base = 50 % de chance d'acheter.
-    const chance = 1 / (1 + Math.pow(excess, TUNING.priceFairness));
+    let chance = 1 / (1 + Math.pow(excess, TUNING.priceFairness));
+    // Produit en promotion du jour : la demande grimpe.
+    if (this.game.promo && this.game.promo.productId === shelf.product.id) {
+      chance = Math.min(1, chance * TUNING.promoBoost);
+    }
     return Math.random() < chance;
   }
 
@@ -71182,6 +72534,7 @@ class Customer {
     this.state = 'waiting';
     this.waitTime = 0;
     this.group.rotation.y = 0;
+    this.setMood('…', '#ffd27d', 5);
     if (this.queueIndex === 0) {
       this.game.beginSale(this);
     }
@@ -71204,6 +72557,7 @@ class Customer {
 
   beginBeingServed() {
     this.inSale = true;
+    this.queueWait = this.waitTime;
     this.waitTime = 0;
     this.clearBasket();
   }
@@ -71212,16 +72566,16 @@ class Customer {
     this.state = 'leaving';
     this.inSale = false;
     this.group.rotation.y = 0;
+    this.setMood('♥', '#39e6a0', 3.2);
     this.speed = TUNING.customerSpeed * 1.1;
     this.exitPath();
   }
 
   leaveAngry(empty = false) {
     if (this.inSale) this.game.cancelSale(this);
-    // Évite les « fantômes » dans la file quand un client part de lui-même.
-    this.manager.removeFromQueue(this);
     this.state = 'leaving';
     this.inSale = false;
+    this.setMood('✗', '#ff5d6c', 3);
     // Il abandonne son panier : pas de faux vol au portique.
     this.items.length = 0;
     this.clearBasket();
@@ -71240,7 +72594,7 @@ class Customer {
   // -----------------------------------------------------------------------
   //  Ragdoll : renversé par un objet lancé
   // -----------------------------------------------------------------------
-  knockDown(velocity) {
+  knockDown(velocity, quiet = false) {
     if (this.ragdoll || this.removeMe) return false;
     const vx = velocity?.x || 0;
     const vz = velocity?.z || 0;
@@ -71268,13 +72622,15 @@ class Customer {
     this.onArrive = null;
     this.stunTimer = 0;
     this.hitCooldown = TUNING.ragdollCooldown;
-    this.game.audio.punch();
-    if (!this.caught) {
-      this.game.showToast(
-        this.thief ? 'Le voleur est sonné !' : 'Aïe ! Le client a été percuté…',
-        '#ffb36b',
-        2200,
-      );
+    if (!quiet) {
+      this.game.audio.punch();
+      if (!this.caught) {
+        this.game.showToast(
+          this.thief ? 'Le voleur est sonné !' : 'Aïe ! Le client a été percuté…',
+          '#ffb36b',
+          2200,
+        );
+      }
     }
     return true;
   }
@@ -71370,6 +72726,18 @@ class Customer {
     this.prevPath = null;
     this.prevOnArrive = null;
 
+    // Client détroussé : il se relève et quitte le magasin, furieux.
+    if (this.robbed && !this.removeMe) {
+      this.items.length = 0;
+      this.clearBasket();
+      this.inSale = false;
+      this.state = 'leaving';
+      this.setMood('✗', '#ff5d6c', 3);
+      this.speed = TUNING.thiefSpeed;
+      this.exitPath();
+      return;
+    }
+
     if (interrupted) return;
 
     if ((state === 'leaving' || state === 'fleeing') && this.path.length === 0) {
@@ -71388,13 +72756,10 @@ class Customer {
 
   exitPath() {
     const gap = gapFor(this.group.position.x);
-    // Le point de sortie reste dans la largeur de la porte : sinon le client
-    // vise un point derrière le mur et se bloque sur le seuil.
-    const exitX = Math.max(-1.05, Math.min(1.05, this.group.position.x * 0.2));
     const path = [];
     if (this.group.position.z < -8.0) {
       // déjà près de la porte : sortie directe
-      path.push({ x: 0, z: -10.3 }, { x: exitX, z: -14.6 });
+      path.push({ x: 0, z: -10.3 }, { x: this.group.position.x * 0.2, z: -14.6 });
       this.setPath(path, () => this.finishExit());
       return;
     }
@@ -71408,7 +72773,7 @@ class Customer {
     } else {
       path.push({ x: gap, z: 1.15 }, { x: gap, z: -4.85 }, { x: gap, z: -8.4 });
     }
-    path.push({ x: 0, z: -10.3 }, { x: exitX, z: -14.6 });
+    path.push({ x: 0, z: -10.3 }, { x: this.group.position.x * 0.2, z: -14.6 });
     this.setPath(path, () => this.finishExit());
   }
 
@@ -71801,9 +73166,15 @@ class Game {
     this.isOpen = false;
     this.dayOver = false;
     this.daySummary = null;
-    this.closingTimer = 0;
-    this.stats = { served: 0, thievesCaught: 0, stolen: 0 };
-    this.dayStats = { revenue: 0, sold: 0, caught: 0, stolen: 0 };
+    this.stats = { served: 0, thievesCaught: 0, stolen: 0, robbed: 0 };
+    this.dayStats = { revenue: 0, sold: 0, caught: 0, stolen: 0, mixed: 0, customers: 0, tips: 0, robbed: 0 };
+
+    // Laboratoire, produits maison, promotion et réputation
+    this.lab = { owned: false, ingredients: [], message: '', discovered: new Set(), doorBody: null };
+    this.houseProducts = {};
+    this.reputation = TUNING.repStart;
+    this.promo = { productId: null, boost: TUNING.promoBoost };
+    this.objective = null;
 
     this.orders = [];
     this.crates = [];
@@ -71859,6 +73230,7 @@ class Game {
     this.setupPanels();
     this.setupShelves();
     this.spawnLooseObjects();
+    this.rollDailyEvents();
 
     // toast de bienvenue
     this.showToast('Bienvenue ! Ouvrez avec le panneau à l’entrée ou le terminal.', '#9fe7ff', 9000);
@@ -71950,7 +73322,33 @@ class Game {
     this.help.mesh.rotation.y = this.refs.helpRotationY;
     this.scene.add(this.help.mesh);
 
-    this.panels.push(this.terminal, this.registerPanel, this.paymentPanel);
+    // Panneau d'achat du laboratoire (à l'extérieur de la porte vitrée)
+    this.labDoorPanel = new CanvasPanel({
+      width: 0.62,
+      height: 0.86,
+      pixelWidth: 512,
+      pixelHeight: 700,
+      draw: (ctx, p) => drawLabDoor(p, this),
+    });
+    this.labDoorPanel.mesh.position.copy(this.refs.lab.doorMount);
+    this.labDoorPanel.mesh.rotation.y = -Math.PI / 2;
+    this.scene.add(this.labDoorPanel.mesh);
+    this.addTarget(this.labDoorPanel.mesh);
+
+    // Console de mixage (visible une fois le laboratoire acheté)
+    this.labPanel = new CanvasPanel({
+      width: 1.15,
+      height: 0.8,
+      pixelWidth: 900,
+      pixelHeight: 620,
+      draw: (ctx, p) => drawLab(p, this),
+    });
+    this.labPanel.mesh.position.copy(this.refs.lab.stationMount);
+    this.labPanel.mesh.rotation.y = Math.PI;
+    this.labPanel.mesh.visible = false;
+    this.scene.add(this.labPanel.mesh);
+
+    this.panels.push(this.terminal, this.registerPanel, this.paymentPanel, this.labDoorPanel, this.labPanel);
   }
 
   setupShelves() {
@@ -71976,6 +73374,16 @@ class Game {
     p.addStaticBox(ROOM.maxX + 0.1, 1.6, 0, 0.12, 1.6, 12.2);
     // comptoir
     p.addStaticBox(COUNTER.x, COUNTER.height / 2, COUNTER.z, COUNTER.width / 2, COUNTER.height / 2, COUNTER.depth / 2);
+
+    // Laboratoire : parois vitrées, établi et porte verrouillée
+    const lab = LAB;
+    const doorMinZ = lab.doorZ - lab.doorWidth / 2;
+    const doorMaxZ = lab.doorZ + lab.doorWidth / 2;
+    p.addStaticBox((lab.minX + lab.maxX) / 2, 1.4, lab.minZ, (lab.maxX - lab.minX) / 2, 1.4, 0.06);
+    p.addStaticBox(lab.minX, 1.4, (lab.minZ + doorMinZ) / 2, 0.06, 1.4, (doorMinZ - lab.minZ) / 2);
+    p.addStaticBox(lab.minX, 1.4, (doorMaxZ + lab.maxZ) / 2, 0.06, 1.4, (lab.maxZ - doorMaxZ) / 2);
+    p.addStaticBox(lab.station.x, 0.5, lab.station.z, 0.85, 0.5, 0.4);
+    this.lab.doorBody = p.addStaticBox(lab.minX, 1.4, lab.doorZ, 0.06, 1.4, lab.doorWidth / 2);
   }
 
   spawnLooseObjects() {
@@ -72023,6 +73431,7 @@ class Game {
     this.updateSparkles(dt);
     this.updateAlarm(dt);
     this.updateScanner(dt);
+    this.updateAtmosphere();
 
     if (this.isOpen && !this.dayOver) {
       this.dayTime += dt;
@@ -72030,20 +73439,6 @@ class Game {
         this.dayTime = TUNING.daySeconds;
         this.endDay();
       }
-    }
-
-    if (this.dayOver) {
-      this.closingTimer += dt;
-      // Filet de sécurité : si un client reste coincé malgré tout, on libère
-      // la fin de journée au bout de 20 s pour ne jamais bloquer le joueur.
-      if (this.closingTimer > 20 && this.customers.customers.length > 0) {
-        this.closingTimer = 0;
-        for (const c of [...this.customers.customers]) {
-          if (!c.removeMe) c.finishExit();
-        }
-      }
-    } else {
-      this.closingTimer = 0;
     }
 
     this.hudTimer -= dt;
@@ -72084,6 +73479,13 @@ class Game {
     for (const door of this.refs.doors) {
       const target = this.isOpen ? door.userData.openX : door.userData.closedX;
       door.position.x += (target - door.position.x) * Math.min(1, dt * 4.5);
+    }
+    // porte vitrée du laboratoire
+    const labDoor = this.refs.lab?.doorPivot;
+    if (labDoor) {
+      const target = this.lab.owned ? -Math.PI / 2 : 0;
+      const current = labDoor.rotation.y;
+      labDoor.rotation.y = current + (target - current) * Math.min(1, dt * 3.2);
     }
   }
 
@@ -72264,6 +73666,94 @@ class Game {
     this.redrawAll();
   }
 
+  // -----------------------------------------------------------------------
+  //  Promotion du jour, réputation et objectif
+  // -----------------------------------------------------------------------
+  rollDailyEvents() {
+    const baseIds = PRODUCTS.map((p) => p.id);
+    this.promo = {
+      productId: baseIds[(Math.random() * baseIds.length) | 0],
+      boost: TUNING.promoBoost,
+    };
+    const revenueTarget = 70 + this.day * 15;
+    const serveTarget = 4 + Math.min(6, this.day);
+    const pool = [
+      {
+        kind: 'revenue',
+        target: revenueTarget,
+        reward: 60 + this.day * 10,
+        label: `Faire ${money(revenueTarget)} de recettes`,
+      },
+      {
+        kind: 'served',
+        target: serveTarget,
+        reward: 55 + this.day * 8,
+        label: `Servir ${serveTarget} clients`,
+      },
+      { kind: 'caught', target: 1, reward: 70, label: 'Attraper 1 voleur' },
+    ];
+    if (this.lab.owned) {
+      pool.push({
+        kind: 'mix',
+        target: 1,
+        reward: 130,
+        label: 'Créer 1 produit au laboratoire',
+      });
+    }
+    const chosen = pool[(Math.random() * pool.length) | 0];
+    this.objective = { ...chosen, progress: 0, done: false };
+  }
+
+  objectiveProgress() {
+    const o = this.objective;
+    if (!o) return 0;
+    if (o.kind === 'revenue') return this.dayStats.revenue;
+    if (o.kind === 'served') return this.dayStats.customers || 0;
+    if (o.kind === 'caught') return this.dayStats.caught;
+    if (o.kind === 'mix') return this.dayStats.mixed;
+    return 0;
+  }
+
+  checkObjective() {
+    const o = this.objective;
+    if (!o || o.done) return;
+    o.progress = this.objectiveProgress();
+    if (o.progress >= o.target) {
+      o.done = true;
+      this.money += o.reward;
+      this.audio.cash();
+      this.showToast(`OBJECTIF RÉUSSI ! +${money(o.reward)}`, '#39e6a0', 5000);
+      this.addSparkle(new THREE.Vector3(COUNTER.x, 2.0, COUNTER.z), '#39e6a0', 18);
+      this.hud.redraw();
+      this.redrawTerminal();
+    }
+  }
+
+  addReputation(delta) {
+    this.reputation = Math.max(0, Math.min(5, this.reputation + delta));
+  }
+
+  updateAtmosphere() {
+    const refs = this.refs;
+    if (!refs.sun) return;
+    const frac = this.dayOver ? 1 : Math.min(1, this.dayTime / TUNING.daySeconds);
+    const dusk = Math.max(0, Math.min(1, (frac - 0.55) / 0.45));
+    refs.sun.intensity = 2.1 * (1 - 0.7 * dusk);
+    refs.sun.color.setRGB(1, 0.95 - 0.22 * dusk, 0.84 - 0.32 * dusk);
+    refs.hemi.intensity = 1.35 - 0.45 * dusk;
+    refs.fill.intensity = 0.5 + 0.18 * dusk;
+    if (this.scene.background && this.scene.background.isColor) {
+      this.scene.background.setRGB(
+        0.557 - 0.32 * dusk,
+        0.788 - 0.38 * dusk,
+        0.937 - 0.42 * dusk,
+      );
+    }
+    if (this.refs.lab?.labLight) {
+      this.refs.lab.labLight.intensity = 0.9 + 0.5 * dusk;
+    }
+  }
+
   buyShelf() {
     this.toggleBuildMode(true);
     this.showToast(
@@ -72273,14 +73763,176 @@ class Game {
     );
   }
 
-  spawnCrate(product) {
+  // -----------------------------------------------------------------------
+  //  Laboratoire : achat, ingrédients et mélanges
+  // -----------------------------------------------------------------------
+  buyLab() {
+    if (this.lab.owned) {
+      this.showToast('Le laboratoire est déjà ouvert.', '#9fe7ff', 2200);
+      return;
+    }
+    if (this.money < LAB.cost) {
+      this.audio.denied();
+      this.showToast(`Il manque ${money(LAB.cost - this.money)} pour ouvrir le laboratoire.`, '#ff8a94', 3200);
+      return;
+    }
+    this.money -= LAB.cost;
+    this.lab.owned = true;
+    this.lab.message = 'Laboratoire ouvert. Choisissez 2 produits en rayon.';
+
+    // porte déverrouillée
+    if (this.lab.doorBody) {
+      this.physics.removeStatic(this.lab.doorBody);
+      this.lab.doorBody = null;
+    }
+    const lab = this.refs.lab;
+    if (lab) {
+      lab.lockLightMat.color.set('#39e6a0');
+      lab.lockLightMat.emissive.set('#11a97a');
+      lab.glassMat.opacity = 0.15;
+      lab.neon.material.emissiveIntensity = 1.5;
+    }
+
+    // console de mixage accessible
+    this.labPanel.mesh.visible = true;
+    this.addTarget(this.labPanel.mesh);
+
+    // gondole offerte, au plus près du laboratoire
+    this.installFreeShelfNearLab();
+
+    this.audio.buy();
+    this.addSparkle(new THREE.Vector3(LAB.station.x, 1.6, LAB.station.z), '#39e6a0', 22);
+    this.showToast('LABORATOIRE OUVERT ! Une gondole offerte vous attend.', '#39e6a0', 5000);
+    this.checkObjective();
+    this.redrawAll();
+  }
+
+  installFreeShelfNearLab() {
+    const free = SHELF_SLOTS.filter(
+      (slot) =>
+        !this.shelves.some(
+          (s) => s.owned && Math.hypot(s.slot.x - slot.x, s.slot.z - slot.z) < 1,
+        ),
+    );
+    if (free.length === 0) return null;
+    const probe = new THREE.Vector3(LAB.minX, 0, LAB.doorZ);
+    free.sort((a, b) => {
+      const da = Math.hypot(a.x - probe.x, a.z - probe.z);
+      const db = Math.hypot(b.x - probe.x, b.z - probe.z);
+      return da - db;
+    });
+    const spot = free[0];
+    const shelf = new Shelf(this, { ...spot }, SHELF, { starter: true, paidPrice: 0 });
+    this.shelves.push(shelf);
+    shelf.install();
+    return shelf;
+  }
+
+  labAddIngredient(id) {
+    if (!this.lab.owned) return;
+    const product = PRODUCT_BY_ID[id];
+    if (!product) return;
+    const index = this.lab.ingredients.indexOf(id);
+    if (index >= 0) {
+      this.lab.ingredients.splice(index, 1);
+      this.lab.message = '';
+      this.audio.click();
+    } else if (this.lab.ingredients.length >= 2) {
+      this.lab.message = 'Deux produits maximum par mélange.';
+      this.audio.denied();
+    } else if (this.shelfStock(id) <= 0) {
+      this.lab.message = `Plus de ${product.name} en rayon.`;
+      this.audio.denied();
+    } else {
+      this.lab.ingredients.push(id);
+      this.lab.message = '';
+      this.audio.click();
+    }
+    this.labPanel.redraw();
+  }
+
+  labClear() {
+    this.lab.ingredients = [];
+    this.lab.message = '';
+    this.audio.click();
+    this.labPanel.redraw();
+  }
+
+  consumeProduct(productId) {
+    const shelf = this.shelves.find(
+      (s) => s.owned && s.product && s.product.id === productId && s.stock > 0,
+    );
+    if (!shelf) return false;
+    shelf.removeStock(1);
+    return true;
+  }
+
+  labMix() {
+    if (!this.lab.owned) return;
+    const [a, b] = this.lab.ingredients;
+    if (!a || !b) {
+      this.lab.message = 'Choisissez deux produits différents.';
+      this.audio.denied();
+      this.labPanel.redraw();
+      return;
+    }
+    if (this.shelfStock(a) <= 0 || this.shelfStock(b) <= 0) {
+      this.lab.message = 'Stock insuffisant sur une des gondoles.';
+      this.lab.ingredients = [];
+      this.audio.denied();
+      this.labPanel.redraw();
+      return;
+    }
+    const recipe = RECIPE_BY_PAIR[recipeKey(a, b)];
+    if (!recipe) {
+      this.lab.message = 'Mélange raté : ces produits ne réagissent pas ensemble.';
+      this.lab.ingredients = [];
+      this.audio.denied();
+      this.labPanel.redraw();
+      return;
+    }
+
+    this.consumeProduct(a);
+    this.consumeProduct(b);
+    this.lab.ingredients = [];
+    const product = recipe.product;
+    this.houseProducts[product.id] = product;
+    const isNew = !this.lab.discovered.has(product.id);
+    this.lab.discovered.add(product.id);
+    this.dayStats.mixed += 1;
+    this.lab.message = isNew
+      ? `Découverte : ${product.name} ! Une caisse de 6 vous attend.`
+      : `${product.name} fabriqué. Une caisse de 6 vous attend.`;
+
+    this.spawnCrate(product, this.refs.lab?.cratesAt.clone());
+    this.audio.ding();
+    this.addSparkle(new THREE.Vector3(LAB.station.x, 1.5, LAB.station.z), product.color, 18);
+    this.showToast(
+      `${isNew ? 'NOUVEAU PRODUIT' : 'PRODUCTION'} : ${product.name} ×6`,
+      '#39e6a0',
+      4200,
+    );
+    this.reputation = Math.min(5, this.reputation + (isNew ? 0.08 : 0.03));
+    this.checkObjective();
+    this.redrawAll();
+  }
+
+  spawnCrate(product, position = null) {
     const crate = createCrate(product);
     crate.userData.product = product;
     crate.userData.remaining = TUNING.orderSize;
-    const idx = this.crates.length;
-    const ox = ((idx % 3) - 1) * 0.75;
-    const oz = (Math.floor(idx / 3) % 2) * 0.75;
-    crate.position.set(DELIVERY.x + ox, 0.2, DELIVERY.z + oz);
+    if (position) {
+      crate.position.set(
+        position.x + (Math.random() - 0.5) * 0.25,
+        position.y,
+        position.z + (Math.random() - 0.5) * 0.25,
+      );
+    } else {
+      const idx = this.crates.length;
+      const ox = ((idx % 3) - 1) * 0.75;
+      const oz = (Math.floor(idx / 3) % 2) * 0.75;
+      crate.position.set(DELIVERY.x + ox, 0.2, DELIVERY.z + oz);
+    }
     crate.rotation.y = Math.random() * Math.PI;
     crate.userData.interactable = {
       kind: 'crate',
@@ -72678,13 +74330,27 @@ class Game {
     this.money += received;
     this.dayStats.revenue += received;
     this.dayStats.sold += sale.scanned;
+    this.dayStats.customers += 1;
     this.stats.served += 1;
     customer.paid = true;
     this.audio.cash();
+
+    // Pourboire : un client servi rapidement et une bonne réputation paient plus.
+    const patience = customer.patience || TUNING.patience;
+    const waited = customer.queueWait ?? customer.waitTime;
+    let tip = 0;
+    if (waited < patience * 0.4 && this.reputation >= 2.2) {
+      tip = Math.round((0.4 + this.reputation * 0.22) * 100) / 100;
+      this.money += tip;
+      this.dayStats.tips += tip;
+    }
+
+    this.addReputation(0.06);
     this.addSparkle(new THREE.Vector3(0.9, 1.4, 7.6), '#ffd76e', 12);
     const changeText = change > 0.005 ? ` · Rendu ${money(change)}` : '';
+    const tipText = tip > 0.005 ? ` · Pourboire +${money(tip)}` : '';
     this.showToast(
-      `${method} : +${money(received)}${changeText} — merci !`,
+      `${method} : +${money(received)}${changeText}${tipText} — merci !`,
       '#39e6a0',
       3500,
     );
@@ -72697,6 +74363,7 @@ class Game {
     this.removeTarget(this.paymentPanel.mesh);
     this.sale = this.emptySale();
     this.customers.serve(customer);
+    this.checkObjective();
     this.registerPanel.redraw();
     this.hud.redraw();
     this.redrawTerminal();
@@ -72730,17 +74397,23 @@ class Game {
   // -----------------------------------------------------------------------
   onCustomerLeave(customer, mood) {
     if (mood === 'angry' && !this.isOpen) return;
-    if (mood === 'angry') this.showToast('Un client est parti, il attendait trop.', '#ffb36b', 2600);
+    if (mood === 'angry') {
+      this.addReputation(-0.18);
+      this.showToast('Un client est parti, il attendait trop.', '#ffb36b', 2600);
+      this.checkObjective();
+    }
   }
 
   onThiefCaught(customer) {
     this.money += TUNING.securityBonus;
     this.dayStats.caught += 1;
     this.stats.thievesCaught += 1;
+    this.addReputation(0.05);
     this.audio.punch();
     this.audio.cash();
     this.addSparkle(new THREE.Vector3(customer.group.position.x, 1.3, customer.group.position.z), '#ffd76e', 14);
     this.showToast(`Voleur attrapé ! Prime +${money(TUNING.securityBonus)}`, '#39e6a0', 3500);
+    this.checkObjective();
     this.hud.redraw();
   }
 
@@ -72749,8 +74422,65 @@ class Game {
     this.money -= loss;
     this.dayStats.stolen += 1;
     this.stats.stolen += 1;
+    this.addReputation(-0.12);
     this.audio.error();
     this.showToast(`Un voleur s’est échappé ! −${money(loss)}`, '#ff8a94', 4000);
+    this.hud.redraw();
+    this.redrawTerminal();
+  }
+
+  punchCustomer(customer, hand) {
+    if (!customer || customer.removeMe || customer.ragdoll) return;
+    if (customer.inSale) this.cancelSale(customer);
+    if (customer.queueIndex >= 0 && this.customers.queue.includes(customer)) {
+      this.customers.removeFromQueue(customer);
+    }
+
+    const hp = hand ? hand.getWorldPosition(new THREE.Vector3()) : null;
+    const stolen = customer.robbed ? 0 : Math.max(0, customer.wallet || 0);
+    customer.robbed = true;
+
+    // Direction du coup, garantie assez forte pour le ragdoll.
+    let vx = 0;
+    let vz = 0;
+    if (hp) {
+      vx = customer.group.position.x - hp.x;
+      vz = customer.group.position.z - hp.z;
+    }
+    let len = Math.hypot(vx, vz);
+    if (len < 0.01) {
+      const dir = this.camera.getWorldDirection(new THREE.Vector3());
+      vx = dir.x;
+      vz = dir.z;
+      len = Math.hypot(vx, vz) || 1;
+    }
+    const force = 3.4 / len;
+    customer.knockDown({ x: vx * force, y: 0, z: vz * force }, true);
+
+    if (stolen > 0) {
+      this.money += stolen;
+      this.dayStats.robbed = (this.dayStats.robbed || 0) + 1;
+      this.stats.robbed = (this.stats.robbed || 0) + 1;
+      this.addReputation(-0.4);
+      this.audio.punch();
+      this.audio.cash();
+      this.addSparkle(
+        new THREE.Vector3(customer.group.position.x, 1.3, customer.group.position.z),
+        '#ffd76e',
+        12,
+      );
+      this.showToast(
+        `Vous frappez ${customer.firstName} et lui volez ${money(stolen)} !`,
+        '#ff8a94',
+        3800,
+      );
+    } else {
+      this.addReputation(-0.2);
+      this.audio.punch();
+      this.showToast(`Vous frappez ${customer.firstName} !`, '#ff8a94', 2600);
+    }
+
+    if (hand) hand.pulse(0.9, 70);
     this.hud.redraw();
     this.redrawTerminal();
   }
@@ -72801,23 +74531,25 @@ class Game {
       return;
     }
 
-    // 3. frapper un voleur proche
+    // 3. frapper un client proche (voleur exposé ou simple client à détrousser)
     const hp = hand.getWorldPosition(new THREE.Vector3());
-    let thief = null;
-    let thiefDist = TUNING.punchRange;
+    let target = null;
+    let targetDist = TUNING.punchRange;
     for (const c of this.customers.customers) {
-      if (!c.exposed || c.caught || c.escaped) continue;
+      if (c.removeMe || c.escaped || c.caught || c.ragdoll) continue;
+      if (c.robbed && !c.thief) continue;
       const dx = c.group.position.x - hp.x;
       const dz = c.group.position.z - hp.z;
       const dy = 1.1 - hp.y;
       const d = Math.sqrt(dx * dx + dz * dz + dy * dy * 0.4);
-      if (d < thiefDist) {
-        thiefDist = d;
-        thief = c;
+      if (d < targetDist) {
+        targetDist = d;
+        target = c;
       }
     }
-    if (thief) {
-      this.punchThief(thief, hand);
+    if (target) {
+      if (target.thief && target.exposed) this.punchThief(target, hand);
+      else this.punchCustomer(target, hand);
       return;
     }
 
@@ -73158,6 +74890,15 @@ class Game {
     if (z - e.hz < -8.6) return false;
     if (z + e.hz > 10.5) return false;
 
+    // pas dans le laboratoire
+    if (
+      x + e.hx > LAB.minX - 0.2 &&
+      x - e.hx < LAB.maxX + 0.2 &&
+      z + e.hz > LAB.minZ - 0.2
+    ) {
+      return false;
+    }
+
     // comptoir
     if (
       overlapAABB(
@@ -73363,13 +75104,8 @@ class Game {
     pos.x = Math.max(ROOM.minX + radius, Math.min(ROOM.maxX - radius, pos.x));
 
     // Les clients peuvent franchir la porte vitrée pour entrer/sortir.
-    // Une fois DEHORS, on ne les ramène jamais à l'intérieur : sinon un client
-    // qui s'écarte légèrement de l'axe de la porte se retrouve bloqué à
-    // clignoter sur le seuil (il « marche » sans avancer).
     const doorHalf = DOOR.width / 2 - radius * 0.55;
-    const outside = pos.z < ROOM.minZ;
-    const inDoor =
-      allowDoor && (Math.abs(pos.x - DOOR.x) < doorHalf || outside);
+    const inDoor = allowDoor && Math.abs(pos.x - DOOR.x) < doorHalf;
     const minZ = inDoor ? -15.8 : ROOM.minZ + radius;
     pos.z = Math.max(minZ, Math.min(ROOM.maxZ - radius, pos.z));
 
@@ -73394,6 +75130,35 @@ class Game {
       const e = this.itemHalfExtents(furniture.catalog, furniture.slot.rot || 0);
       this.pushOutBox(pos, furniture.slot.x, furniture.slot.z, e.hx - 0.05 + radius, e.hz - 0.05 + radius);
     }
+
+    // Laboratoire : parois, porte (tant qu'elle est fermée) et établi.
+    const doorMinZ = LAB.doorZ - LAB.doorWidth / 2;
+    const doorMaxZ = LAB.doorZ + LAB.doorWidth / 2;
+    this.pushOutBox(
+      pos,
+      (LAB.minX + LAB.maxX) / 2,
+      LAB.minZ,
+      (LAB.maxX - LAB.minX) / 2 + radius,
+      0.08 + radius,
+    );
+    this.pushOutBox(
+      pos,
+      LAB.minX,
+      (LAB.minZ + doorMinZ) / 2,
+      0.08 + radius,
+      (doorMinZ - LAB.minZ) / 2 + radius,
+    );
+    this.pushOutBox(
+      pos,
+      LAB.minX,
+      (doorMaxZ + LAB.maxZ) / 2,
+      0.08 + radius,
+      (LAB.maxZ - doorMaxZ) / 2 + radius,
+    );
+    if (!this.lab.owned) {
+      this.pushOutBox(pos, LAB.minX, LAB.doorZ, 0.08 + radius, LAB.doorWidth / 2 + radius);
+    }
+    this.pushOutBox(pos, LAB.station.x, LAB.station.z, 0.85 + radius, 0.4 + radius);
   }
 
   pushOutBox(pos, cx, cz, halfW, halfD) {
@@ -73416,22 +75181,18 @@ class Game {
     this.isOpen = false;
     this.sign.setOpen(false);
     this.signTargetAngle = 0;
-    this.closingTimer = 0;
-    // 19:00 : on invite les derniers clients à sortir au lieu de les laisser
-    // attendre 60 s en caisse (ce qui bloquait le bouton « Jour suivant »).
-    this.customers.closeShop();
     this.daySummary = {
       revenue: this.dayStats.revenue,
       sold: this.dayStats.sold,
       caught: this.dayStats.caught,
       stolen: this.dayStats.stolen,
+      mixed: this.dayStats.mixed,
+      customers: this.dayStats.customers,
+      tips: this.dayStats.tips,
+      robbed: this.dayStats.robbed,
     };
     this.audio.dayEnd();
-    this.showToast(
-      '19:00 — journée terminée ! Terminal → JOUR SUIVANT',
-      '#ffd76e',
-      6000,
-    );
+    this.showToast('19:00 — journée terminée !', '#ffd76e', 6000);
     this.redrawAll();
   }
 
@@ -73459,8 +75220,7 @@ class Game {
     this.dayTime = 0;
     this.dayOver = false;
     this.daySummary = null;
-    this.closingTimer = 0;
-    this.dayStats = { revenue: 0, sold: 0, caught: 0, stolen: 0 };
+    this.dayStats = { revenue: 0, sold: 0, caught: 0, stolen: 0, mixed: 0, customers: 0, tips: 0, robbed: 0 };
     this.customers.reset();
     this.orders = [];
     if (this.sale.customer) this.cancelSale(this.sale.customer);
@@ -73468,8 +75228,15 @@ class Game {
     this.sign.setOpen(false);
     this.signTargetAngle = 0;
     this.sign.pivot.rotation.y = 0;
+    this.lab.ingredients = [];
+    this.lab.message = '';
+    this.rollDailyEvents();
     this.audio.ding();
-    this.showToast(`Jour ${this.day} — loyer payé (${money(TUNING.rent)}). Ouvrez le magasin !`, '#9fe7ff', 6000);
+    this.showToast(
+      `Jour ${this.day} — loyer payé (${money(TUNING.rent)}). Promo : ${PRODUCT_BY_ID[this.promo.productId]?.name || '—'}.`,
+      '#9fe7ff',
+      6000,
+    );
     this.redrawAll();
   }
 
@@ -73507,7 +75274,13 @@ class Game {
     const shelf = this.shelves.find(
       (s) => s.owned && s.product && s.product.id === productId,
     );
-    return shelf ? shelf.price : PRODUCT_BY_ID[productId].price;
+    if (shelf) return shelf.price;
+    return (
+      PRODUCT_BY_ID[productId]?.price ??
+      this.houseProducts[productId]?.price ??
+      RECIPE_BY_ID[productId]?.price ??
+      0
+    );
   }
 
   showToast(text, color = '#eaf1fb', ms = 3000) {
@@ -73523,6 +75296,8 @@ class Game {
     if (this.hud) this.hud.redraw();
     if (this.terminal) this.terminal.redraw();
     if (this.registerPanel) this.registerPanel.redraw();
+    if (this.labDoorPanel) this.labDoorPanel.redraw();
+    if (this.labPanel && this.labPanel.mesh.visible) this.labPanel.redraw();
     for (const s of this.shelves) s.redrawTag();
   }
 }
@@ -73552,6 +75327,9 @@ class Hand {
     this.hover = null;
     this.prevTrigger = false;
     this.prevGrip = false;
+    this.prevA = false;
+    this.prevB = false;
+    this.prevStick = false;
     this.rayLine = null;
     this.tip = null;
     this._q = new THREE.Quaternion();
@@ -73577,7 +75355,23 @@ class Hand {
   pulse(strength = 0.5, duration = 40) {
     const gp = this.source?.gamepad;
     const actuator = gp?.hapticActuators?.[0];
-    if (actuator && typeof actuator.pulse === 'function') {
+    if (!actuator) return;
+    // API moderne (Quest / Chrome récent).
+    if (typeof actuator.playEffect === 'function') {
+      try {
+        const result = actuator.playEffect('dual-rumble', {
+          duration,
+          strongMagnitude: strength,
+          weakMagnitude: strength * 0.7,
+        });
+        if (result && typeof result.catch === 'function') result.catch(() => {});
+      } catch (e) {
+        /* ignore */
+      }
+      return;
+    }
+    // Ancienne API, encore présente sur certains runtimes.
+    if (typeof actuator.pulse === 'function') {
       try {
         actuator.pulse(strength, duration);
       } catch (e) {
@@ -73608,7 +75402,19 @@ class Player {
     this.dragMoved = 0;
     this.lastMouse = { x: 0, y: 0 };
     this.snapCooldown = 0;
+    this.turnArmed = true;
     this.grabs = new Map();
+
+    // Locomotion gorilla (VR) : positions précédentes des mains au sol.
+    this.gorillaPrev = new Map();
+    this.gorillaVel = new THREE.Vector3();
+    this.gorillaContact = false;
+    this.gorillaWasContact = false;
+    this._gorillaWorld = [new THREE.Vector3(), new THREE.Vector3()];
+    this._gorillaStore = [new THREE.Vector3(), new THREE.Vector3()];
+    this.gorillaVy = 0;
+    this.gorillaClimbing = false;
+    this.gorillaJumpCooldown = 0;
 
     this.rig = new THREE.Group();
     this.rig.position.set(PLAYER_SPAWN.x, 0, PLAYER_SPAWN.z);
@@ -73652,9 +75458,10 @@ class Player {
 
       const hand = new Hand(this, i, rayObject, gripObject, true);
 
-      // modèle de manette
-      const model = makeControllerModel();
-      gripObject.add(model);
+      // Bras de gorille : on remplace la manette par un poing et un avant-bras.
+      const arm = makeGorillaArm(i === 0);
+      gripObject.add(arm);
+      hand.arm = arm;
 
       // rayon
       const geo = new THREE.BufferGeometry().setFromPoints([
@@ -73809,6 +75616,7 @@ class Player {
     this.rig.rotation.y = PLAYER_SPAWN.yaw;
     this.yaw = PLAYER_SPAWN.yaw;
     this.pitch = 0;
+    this.desktopHandObject.visible = true;
     this.audio.init();
     this.requestLock();
   }
@@ -73849,7 +75657,7 @@ class Player {
     this.enabled = true;
     this.isXR = true;
     this.hands = this.xrHands;
-    this.grabs.clear();
+    this.forceRelease();
     this.desktopHandObject.visible = false;
     this.camera.position.set(0, 0, 0);
     this.camera.rotation.set(0, 0, 0);
@@ -73858,19 +75666,27 @@ class Player {
     this.yaw = PLAYER_SPAWN.yaw;
     this.pitch = 0;
     this.audio.init();
+    this.resetGorillaTracking();
+    this.game.showToast(
+      'Gorilla VR : mains au sol = avancer · sur un mur = grimper · geste vers le bas = sauter · gâchette près d’un client = frapper.',
+      '#9fe7ff',
+      9000,
+    );
   }
 
   exitXR() {
     this.isXR = false;
+    this.enabled = false;
     this.hands = [this.desktopHand];
-    this.grabs.clear();
-    this.desktopHandObject.visible = false;
+    this.forceRelease();
+    this.desktopHandObject.visible = true;
     this.camera.position.set(0, 1.62, 0);
     this.camera.rotation.set(0, 0, 0);
     this.rig.position.set(PLAYER_SPAWN.x, 0, PLAYER_SPAWN.z);
     this.rig.rotation.y = PLAYER_SPAWN.yaw;
     this.yaw = PLAYER_SPAWN.yaw;
     this.pitch = 0;
+    this.resetGorillaTracking();
     if (!this.dragLook) {
       document.getElementById('pause-hint')?.classList.add('show');
     }
@@ -73878,6 +75694,10 @@ class Player {
 
   forceRelease() {
     for (const grab of this.grabs.values()) {
+      if (grab.mode === 'attach' && grab.object) {
+        // Ne pas laisser l'objet orphelin dans le repère de la manette.
+        this.scene.attach(grab.object);
+      }
       if (grab.mode === 'custom') this.game.endSignGrab();
     }
     this.grabs.clear();
@@ -73925,6 +75745,9 @@ class Player {
       if (!gp) {
         hand.prevTrigger = false;
         hand.prevGrip = false;
+        hand.prevA = false;
+        hand.prevB = false;
+        hand.prevStick = false;
         continue;
       }
       const axes = gp.axes;
@@ -73950,6 +75773,15 @@ class Player {
 
       const trigger = !!gp.buttons[0]?.pressed;
       const grip = !!gp.buttons[1]?.pressed;
+      const stickClick = !!gp.buttons[2]?.pressed;
+      const buttonA = !!gp.buttons[3]?.pressed;
+      const buttonB = !!gp.buttons[4]?.pressed;
+      const side =
+        handed === 'left' || handed === 'right'
+          ? handed
+          : hand.index === 0
+            ? 'left'
+            : 'right';
 
       if (trigger && !hand.prevTrigger) {
         this.game.handleTrigger(hand.hover, hand);
@@ -73958,32 +75790,271 @@ class Player {
       if (grip && !hand.prevGrip) this.tryGrab(hand);
       if (!grip && hand.prevGrip) this.releaseGrab(hand);
 
+      // Boutons A/X et B/Y des manettes Touch : ils rendent la construction,
+      // l'enseigne et la rotation accessibles sans clavier.
+      if (side === 'left') {
+        if (buttonA && !hand.prevA) {
+          this.game.toggleBuildMode();
+          hand.pulse(0.25, 25);
+        }
+        if (buttonB && !hand.prevB) {
+          this.game.toggleSign();
+          hand.pulse(0.25, 25);
+        }
+      } else {
+        if (buttonA && !hand.prevA) {
+          this.game.buildRotate();
+          hand.pulse(0.25, 25);
+        }
+        if (buttonB && !hand.prevB) {
+          this.game.toggleBuildDelete();
+          hand.pulse(0.25, 25);
+        }
+        // Stick droit enfoncé : lancer l'objet tenu.
+        if (stickClick && !hand.prevStick) this.throwGrab(hand);
+      }
+
       hand.prevTrigger = trigger;
       hand.prevGrip = grip;
+      hand.prevA = buttonA;
+      hand.prevB = buttonB;
+      hand.prevStick = stickClick;
     }
 
-    if (Math.abs(moveX) < 0.15) moveX = 0;
-    if (Math.abs(moveY) < 0.15) moveY = 0;
+    // Un cran de rotation par poussée de stick : il faut revenir au neutre
+    // avant de pouvoir tourner à nouveau.
+    if (Math.abs(turn) > 0.7) {
+      if (this.turnArmed && this.snapCooldown <= 0) {
+        this.snapTurn(turn > 0 ? -Math.PI / 6 : Math.PI / 6);
+        this.snapCooldown = 0.35;
+        this.turnArmed = false;
+      }
+    } else if (Math.abs(turn) < 0.3) {
+      this.turnArmed = true;
+    }
 
-    if (moveX !== 0 || moveY !== 0) {
-      const e = new THREE.Euler().setFromQuaternion(
-        this.camera.getWorldQuaternion(new THREE.Quaternion()),
-        'YXZ',
-      );
-      const yaw = e.y;
-      const forward = this.tmp.set(-Math.sin(yaw), 0, -Math.cos(yaw));
-      const right = this.tmp2.set(Math.cos(yaw), 0, -Math.sin(yaw));
-      const move = new THREE.Vector3();
-      move.addScaledVector(right, moveX);
-      move.addScaledVector(forward, -moveY);
-      if (move.lengthSq() > 1) move.normalize();
-      this.rig.position.addScaledVector(move, 2.2 * dt);
+    // Déplacement « gorilla » : pas de jambes, on pousse le sol avec les mains.
+    this.updateGorillaLocomotion(dt);
+  }
+
+  // -----------------------------------------------------------------------
+  //  Locomotion gorilla : les mains au sol propulsent le corps.
+  // -----------------------------------------------------------------------
+  resetGorillaTracking() {
+    this.gorillaPrev.clear();
+    this.gorillaVel.set(0, 0, 0);
+    this.gorillaContact = false;
+    this.gorillaWasContact = false;
+    this.gorillaVy = 0;
+    this.gorillaClimbing = false;
+    this.gorillaJumpCooldown = 0;
+  }
+
+  // Une main touche-t-elle le côté d'un mur / meuble (pas le dessus) ?
+  isClimbSurface(p) {
+    const statics = this.game.physics.statics;
+    const margin = TUNING.gorillaClimbMargin;
+    for (let s = 0; s < statics.length; s++) {
+      const body = statics[s];
+      const shape = body.shapes && body.shapes[0];
+      if (!shape || !shape.halfExtents) continue;
+      const hx = shape.halfExtents.x;
+      const hy = shape.halfExtents.y;
+      const hz = shape.halfExtents.z;
+      if (hx < 0.01 || hz < 0.01) continue;
+      // Les statiques ne tournent qu'autour de l'axe vertical.
+      const q = body.quaternion;
+      const yaw = 2 * Math.atan2(q.y, q.w);
+      const cos = Math.cos(yaw);
+      const sin = Math.sin(yaw);
+      const dx = p.x - body.position.x;
+      const dz = p.z - body.position.z;
+      const lx = cos * dx - sin * dz;
+      const lz = sin * dx + cos * dz;
+      const ly = p.y - body.position.y;
+      if (Math.abs(ly) > hy + margin) continue;
+      const outsideX = Math.abs(lx) - hx;
+      const outsideZ = Math.abs(lz) - hz;
+      // Trop loin de la boîte, ou au-dessus / en dessous : pas une paroi.
+      if (outsideX > margin || outsideZ > margin) continue;
+      // À l'intérieur de l'empreinte au sol : c'est le dessus, pas le côté.
+      if (outsideX < -0.01 && outsideZ < -0.01) continue;
+      return true;
+    }
+    return false;
+  }
+
+  updateGorillaLocomotion(dt) {
+    if (!this.isXR || dt <= 0) return;
+    const hands = this.xrHands;
+    const world = this._gorillaWorld;
+    for (let i = 0; i < hands.length; i++) {
+      hands[i].getWorldPosition(world[i]);
+    }
+
+    // Seuil relatif aux yeux : fonctionne aussi si l'espace VR est « local »
+    // (hauteur du casque) et s'adapte quand on se baisse.
+    const headPos = this.camera.getWorldPosition(this._gorillaHead || (this._gorillaHead = new THREE.Vector3()));
+    const contactY = Math.min(TUNING.gorillaContactY, headPos.y - TUNING.gorillaReach);
+    const grounded = this.rig.position.y < 0.05;
+    this.gorillaJumpCooldown = Math.max(0, this.gorillaJumpCooldown - dt);
+
+    let gx = 0;
+    let gz = 0;
+    let bestGround = 0;
+    let touchingHands = 0;
+    let cx = 0;
+    let cy = 0;
+    let cz = 0;
+    let bestClimb = 0;
+    let climbingHands = 0;
+    let downSpeed = 0;
+
+    for (let i = 0; i < hands.length; i++) {
+      const hand = hands[i];
+      if (!hand.gripObject) continue;
+      const p = world[i];
+      const prev = this.gorillaPrev.get(hand.index);
+      const grabbing = this.grabs.has(hand.index);
+      const dx = prev ? p.x - prev.x : 0;
+      const dy = prev ? p.y - prev.y : 0;
+      const dz = prev ? p.z - prev.z : 0;
+      if (!grabbing && prev && dy < 0) {
+        downSpeed = Math.max(downSpeed, -dy / dt);
+      }
+      if (grabbing) continue;
+
+      // Contact avec le sol : la main pousse le corps.
+      if (grounded && p.y <= contactY) {
+        touchingHands++;
+        if (prev) {
+          const d2 = dx * dx + dz * dz;
+          // On garde la main qui pousse le plus fort : les coups alternés
+          // restent réactifs même si l'autre main revient en arrière.
+          if (d2 > bestGround) {
+            bestGround = d2;
+            gx = dx;
+            gz = dz;
+          }
+        }
+      }
+
+      // Contact avec le côté d'un mur / meuble : on grimpe.
+      if (prev && this.isClimbSurface(p)) {
+        climbingHands++;
+        const mag = dx * dx + dy * dy + dz * dz;
+        if (mag > bestClimb) {
+          bestClimb = mag;
+          cx = dx;
+          cy = dy;
+          cz = dz;
+        }
+      }
+    }
+
+    let pushed = false;
+    if (climbingHands > 0 && bestClimb > 0) {
+      // Escalade : la main tire la surface vers elle, le corps monte / glisse
+      // dans la direction opposée.
+      this.gorillaClimbing = true;
+      this.rig.position.x -= cx * TUNING.gorillaClimbPush;
+      this.rig.position.y -= cy * TUNING.gorillaClimbPush;
+      this.rig.position.z -= cz * TUNING.gorillaClimbPush;
+      this.rig.position.y = Math.max(0, Math.min(TUNING.gorillaClimbMax, this.rig.position.y));
       this.collide(this.rig.position);
+      this.gorillaVy = 0;
+      this.gorillaContact = true;
+      this.gorillaVel.multiplyScalar(Math.exp(-8 * dt));
+      pushed = true;
+    } else {
+      this.gorillaClimbing = false;
+      if (bestGround > 0) {
+        const speed = Math.hypot(gx, gz) / dt;
+        if (speed > TUNING.gorillaDeadZone) {
+          // La main pousse le sol vers l'arrière : le corps avance à l'opposé.
+          this.rig.position.x -= gx * TUNING.gorillaPush;
+          this.rig.position.z -= gz * TUNING.gorillaPush;
+          this.collide(this.rig.position);
+
+          // Vitesse conservée quand on lâche le sol.
+          this.gorillaVel.set(-gx / dt, 0, -gz / dt).multiplyScalar(TUNING.gorillaCoast);
+          const v = this.gorillaVel.length();
+          if (v > TUNING.gorillaMaxSpeed) {
+            this.gorillaVel.multiplyScalar(TUNING.gorillaMaxSpeed / v);
+          }
+          this.gorillaContact = true;
+          pushed = true;
+        }
+      }
     }
 
-    if (Math.abs(turn) > 0.7 && this.snapCooldown <= 0) {
-      this.snapTurn(turn > 0 ? -Math.PI / 6 : Math.PI / 6);
-      this.snapCooldown = 0.35;
+    // Petit saut : une main descend très vite alors qu'on est au sol.
+    if (
+      grounded &&
+      !this.gorillaClimbing &&
+      downSpeed > TUNING.gorillaJumpSpeed &&
+      this.gorillaJumpCooldown <= 0
+    ) {
+      this.gorillaVy = TUNING.gorillaJumpBoost;
+      this.gorillaJumpCooldown = TUNING.gorillaJumpCooldown;
+      for (let i = 0; i < hands.length; i++) {
+        if (hands[i].gripObject && !this.grabs.has(hands[i].index) && world[i].y <= contactY) {
+          hands[i].pulse(0.5, 55);
+        }
+      }
+    }
+
+    if (!pushed && touchingHands === 0) {
+      // Inertie : on continue un peu sur sa lancée en glissant.
+      const v = Math.hypot(this.gorillaVel.x, this.gorillaVel.z);
+      if (v > 0.02) {
+        this.rig.position.x += this.gorillaVel.x * dt;
+        this.rig.position.z += this.gorillaVel.z * dt;
+        this.collide(this.rig.position);
+        this.gorillaVel.multiplyScalar(Math.exp(-TUNING.gorillaDrag * dt));
+      } else {
+        this.gorillaVel.set(0, 0, 0);
+      }
+      if (!this.gorillaClimbing) this.gorillaContact = false;
+    } else if (!pushed) {
+      // Appui sans mouvement : on freine l'élan.
+      this.gorillaVel.multiplyScalar(Math.exp(-TUNING.gorillaDrag * dt));
+      if (this.gorillaVel.lengthSq() < 0.0004) this.gorillaVel.set(0, 0, 0);
+    }
+
+    // Gravité / hauteur du corps (l'escalade gère elle-même la verticale).
+    if (!this.gorillaClimbing) {
+      this.gorillaVy -= TUNING.gorillaGravity * dt;
+      this.rig.position.y += this.gorillaVy * dt;
+      if (this.rig.position.y <= 0) {
+        this.rig.position.y = 0;
+        this.gorillaVy = 0;
+      }
+    }
+
+    // Petit retour haptique au premier appui (sol ou paroi).
+    if ((touchingHands > 0 || climbingHands > 0) && !this.gorillaWasContact) {
+      for (let i = 0; i < hands.length; i++) {
+        if (!hands[i].gripObject || this.grabs.has(hands[i].index)) continue;
+        if (world[i].y <= contactY || this.isClimbSurface(world[i])) {
+          hands[i].pulse(0.16, 28);
+        }
+      }
+    }
+    this.gorillaWasContact = touchingHands > 0 || climbingHands > 0;
+
+    // Références mises à jour APRÈS le déplacement du corps : une main posée
+    // reste donc « plantée » dans le monde tant qu'elle ne bouge pas.
+    for (let i = 0; i < hands.length; i++) {
+      hands[i].getWorldPosition(world[i]);
+      let prev = this.gorillaPrev.get(hands[i].index);
+      if (!prev) {
+        prev = this._gorillaStore[i];
+        prev.copy(world[i]);
+        this.gorillaPrev.set(hands[i].index, prev);
+      } else {
+        prev.copy(world[i]);
+      }
     }
   }
 
@@ -73995,6 +76066,10 @@ class Player {
     this.rig.position.x += head.x - newHead.x;
     this.rig.position.z += head.z - newHead.z;
     this.collide(this.rig.position);
+    // La rotation déplace les mains dans le monde : on repart de zéro pour
+    // éviter une poussée fantôme au prochain mouvement.
+    this.gorillaPrev.clear();
+    this.gorillaWasContact = false;
   }
 
   collide(pos) {
@@ -74165,6 +76240,43 @@ function makeControllerModel() {
   return g;
 }
 
+// ---------------------------------------------------------------------------
+//  Bras de gorille (poing + avant-bras) attaché aux manettes XR
+// ---------------------------------------------------------------------------
+function makeGorillaArm(left = false) {
+  const g = new THREE.Group();
+  const fur = new THREE.MeshStandardMaterial({ color: '#2b2a31', roughness: 0.96, metalness: 0.02 });
+  const skin = new THREE.MeshStandardMaterial({ color: '#3c3943', roughness: 0.9, metalness: 0.02 });
+
+  // Avant-bras : capsule couchée vers le coude (+Z dans l'espace grip).
+  const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.26, 5, 12), fur);
+  forearm.rotation.x = Math.PI / 2;
+  forearm.position.set(0, -0.012, 0.19);
+  g.add(forearm);
+
+  // Poing.
+  const fist = new THREE.Mesh(new THREE.SphereGeometry(0.093, 14, 12), fur);
+  fist.scale.set(1, 0.86, 1.12);
+  fist.position.set(0, -0.012, 0.01);
+  g.add(fist);
+
+  // Phalanges plus claires sur le dessus du poing.
+  for (let i = 0; i < 3; i++) {
+    const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 6), skin);
+    knuckle.scale.set(1, 0.8, 1);
+    knuckle.position.set((i - 1) * 0.039, 0.028, -0.052);
+    g.add(knuckle);
+  }
+
+  // Pouce.
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.05, 4, 8), fur);
+  thumb.rotation.z = left ? -0.9 : 0.9;
+  thumb.position.set(left ? 0.078 : -0.078, -0.015, -0.01);
+  g.add(thumb);
+
+  return g;
+}
+
 
 // ===== src/main.js =====
 
@@ -74220,6 +76332,8 @@ const hudClock = document.getElementById('hud-clock');
 const hudOpen = document.getElementById('hud-open');
 const hudQueue = document.getElementById('hud-queue');
 const hudThieves = document.getElementById('hud-thieves');
+const hudRep = document.getElementById('hud-rep');
+const hudGoal = document.getElementById('hud-goal');
 const toastEl = document.getElementById('toast');
 const note = document.querySelector('.note');
 
@@ -74238,6 +76352,16 @@ function updateHTMLHUD() {
   hudQueue.textContent = `File : ${game.queueCount()}`;
   const thieves = game.activeThieves();
   hudThieves.textContent = thieves > 0 ? `⚠ ${thieves} VOLEUR${thieves > 1 ? 'S' : ''}` : '';
+  if (hudRep) {
+    hudRep.textContent = `Réputation : ${game.reputation.toFixed(1).replace('.', ',')} / 5`;
+  }
+  if (hudGoal) {
+    const o = game.objective;
+    hudGoal.textContent = o
+      ? `Objectif : ${o.done ? '✓ ' : ''}${o.label}${o.done ? '' : ` (${Math.min(o.progress, o.target)}/${o.target})`}`
+      : 'Objectif : —';
+    hudGoal.style.color = o?.done ? '#39e6a0' : '';
+  }
 
   // message contextuel (mêmes toasts que le HUD 3D)
   if (toastEl) {
@@ -74278,56 +76402,157 @@ window.addEventListener('keydown', (e) => {
 // ---------------------------------------------------------------------------
 //  VR / WebXR (Quest + PC VR)
 // ---------------------------------------------------------------------------
+const vrStatusEl = document.getElementById('vr-status');
+
+function setVRStatus(text, tone = 'info') {
+  if (vrStatusEl) {
+    vrStatusEl.textContent = text;
+    vrStatusEl.className = `vr-status ${tone}`;
+  }
+}
+
+// WebXR n'est exposé que sur une origine sécurisée. Sur Quest, un fichier
+// ouvert en file:// ou un serveur http://LAN n'a donc ni navigator.xr ni
+// session immersive, même avec un casque parfaitement détecté par le système.
+function vrContextProblem() {
+  if (location.protocol === 'file:') {
+    return 'Le jeu est ouvert comme un fichier local (file://). Le navigateur du Quest bloque WebXR dans ce mode : lancez « Lancer-VR.bat » et ouvrez l’adresse https:// affichée dans le casque.';
+  }
+  if (window.isSecureContext === false) {
+    return 'Page non sécurisée : WebXR exige HTTPS (ou http://localhost). Lancez « Lancer-VR.bat » et ouvrez l’adresse https:// affichée dans le casque.';
+  }
+  return '';
+}
+
 async function checkVRSupport() {
-  if (!navigator.xr) {
-    markVRUnsupported('WebXR non disponible dans ce navigateur.');
+  const problem = vrContextProblem();
+  if (problem) {
+    vrBtn.classList.add('unsupported');
+    setVRStatus(problem, 'error');
     return;
   }
+  if (!navigator.xr) {
+    vrBtn.classList.add('unsupported');
+    setVRStatus(
+      'WebXR est absent de ce navigateur. Sur Quest, utilisez le navigateur Meta Quest (pas l’aperçu intégré d’une application) et une page HTTPS.',
+      'error',
+    );
+    return;
+  }
+  setVRStatus('Vérification du casque…', 'info');
   try {
     const supported = await navigator.xr.isSessionSupported('immersive-vr');
-    if (supported) vrBtn.classList.remove('unsupported');
-    else markVRUnsupported('Aucun casque VR détecté.');
-  } catch (e) {
-    markVRUnsupported('Impossible de vérifier la VR.');
+    if (supported) {
+      vrBtn.classList.remove('unsupported');
+      setVRStatus('Casque détecté : cliquez sur ENTRER EN VR.', 'ok');
+    } else {
+      vrBtn.classList.add('unsupported');
+      setVRStatus(
+        'Aucune session immersive disponible. Sur Quest : ouvrez la page dans le navigateur du casque, en HTTPS. Sur PC : activez le runtime OpenXR (Quest Link / SteamVR).',
+        'error',
+      );
+    }
+  } catch (err) {
+    vrBtn.classList.add('unsupported');
+    setVRStatus(
+      `Vérification VR impossible (${err.name || err}). ${vrContextProblem() || 'Rechargez la page dans le navigateur du casque.'}`.trim(),
+      'error',
+    );
   }
-}
-
-function markVRUnsupported(reason) {
-  vrBtn.classList.add('unsupported');
-  vrBtn.title =
-    reason +
-    ' Connectez un casque (Rift S, Quest…) et un runtime OpenXR, puis rechargez la page.';
-}
-
-function showVRNote(text) {
-  note.textContent = text;
-  note.style.color = '#ff8a94';
 }
 
 async function enterVR() {
+  const problem = vrContextProblem();
+  if (problem) {
+    setVRStatus(problem, 'error');
+    return;
+  }
   if (!navigator.xr) {
-    showVRNote(
-      "WebXR n'est pas disponible ici. Ouvrez le jeu dans Chrome ou Edge récent, avec un casque connecté, en HTTPS ou sur localhost.",
+    setVRStatus(
+      "WebXR n'est pas disponible ici. Ouvrez le jeu dans le navigateur du Quest en HTTPS (ou dans Chrome/Edge récent sur PC avec un casque connecté).",
+      'error',
     );
     return;
   }
+
   // profite du geste utilisateur pour débloquer l'audio
   audio.init();
+
+  const previousLabel = vrBtn.textContent;
+  vrBtn.disabled = true;
+  vrBtn.textContent = 'CONNEXION…';
+  setVRStatus('Demande de session immersive…', 'info');
+
+  // Certains runtimes refusent une combinaison de features : on dégrade
+  // progressivement au lieu d'abandonner au premier essai.
+  const optionSets = [
+    { optionalFeatures: ['local-floor', 'bounded-floor'] },
+    { optionalFeatures: ['local-floor'] },
+    undefined,
+  ];
+  let session = null;
+  let lastError = null;
+  for (const options of optionSets) {
+    try {
+      session = await navigator.xr.requestSession('immersive-vr', options);
+      break;
+    } catch (err) {
+      lastError = err;
+      if (!['NotSupportedError', 'TypeError', 'InvalidStateError'].includes(err.name)) break;
+    }
+  }
+
+  if (!session) {
+    vrBtn.disabled = false;
+    vrBtn.textContent = previousLabel;
+    const name = lastError?.name || 'Erreur';
+    const detail = lastError?.message || String(lastError || 'inconnue');
+    const permission =
+      lastError?.name === 'NotAllowedError'
+        ? ' Autorisez la VR dans la fenêtre de permission du casque, puis réessayez.'
+        : '';
+    const msg = `Impossible de démarrer la VR (${name} : ${detail}).${permission} Vérifiez que la page est en HTTPS et ouverte dans le navigateur du casque.`;
+    setVRStatus(msg, 'error');
+    console.warn('[VR]', lastError);
+    return;
+  }
+
+  // Vérifie que l'espace local-floor est réellement accordé avant de le
+  // configurer ; sinon three.js échouerait au démarrage de la session.
+  let referenceType = 'local-floor';
   try {
-    const session = await navigator.xr.requestSession('immersive-vr', {
-      optionalFeatures: ['local-floor', 'bounded-floor'],
-    });
-    renderer.xr.setReferenceSpaceType('local-floor');
+    await session.requestReferenceSpace('local-floor');
+  } catch (e) {
+    try {
+      await session.requestReferenceSpace('local');
+      referenceType = 'local';
+    } catch (e2) {
+      /* on laisse three.js tenter local-floor */
+    }
+  }
+  renderer.xr.setReferenceSpaceType(referenceType);
+
+  try {
     await renderer.xr.setSession(session);
-    renderer.xr.setFoveation(1);
+    renderer.xr.setFoveation(0.5);
     overlay.classList.add('hidden');
     pauseHint.classList.remove('show');
+    setVRStatus('Session VR active.', 'ok');
   } catch (err) {
-    console.warn(err);
-    showVRNote(
-      `Impossible de démarrer la VR : ${err.message || err}. Vérifiez que le casque est connecté et que la page est servie en HTTPS ou sur localhost.`,
-    );
+    try {
+      await session.end();
+    } catch (e) {
+      /* ignore */
+    }
+    vrBtn.disabled = false;
+    vrBtn.textContent = previousLabel;
+    setVRStatus(`Session créée, mais rendu VR impossible : ${err.message || err}`, 'error');
+    console.warn('[VR]', err);
+    return;
   }
+
+  vrBtn.disabled = false;
+  vrBtn.textContent = previousLabel;
 }
 
 vrBtn.addEventListener('click', enterVR);
@@ -74344,6 +76569,7 @@ renderer.xr.addEventListener('sessionend', () => {
   overlay.classList.remove('hidden');
   playBtn.textContent = 'REPRENDRE';
   pauseHint.classList.remove('show');
+  setVRStatus('Session VR terminée. Cliquez sur REPRENDRE.', 'info');
 });
 
 // ---------------------------------------------------------------------------
