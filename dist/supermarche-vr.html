@@ -67611,11 +67611,15 @@ const TUNING = {
   // Escalade : les mains accrochent les murs et les meubles.
   gorillaClimbPush: 0.9, // part du mouvement de main transmise à l'escalade
   gorillaClimbMargin: 0.17, // distance maximale main / surface à escalader
-  gorillaClimbMax: 2.25, // hauteur maximale du corps en escalade
+  gorillaClimbMax: 3.2, // hauteur maximale du corps en escalade (gondoles premium incluses)
   gorillaJumpSpeed: 2.7, // vitesse de main vers le bas qui déclenche un saut
   gorillaJumpBoost: 3.2, // vitesse verticale du petit saut (m/s)
   gorillaJumpCooldown: 0.55, // délai entre deux sauts
   gorillaGravity: 9.8, // gravité appliquée en VR
+  // Déplacement aux sticks (confort / mode assis).
+  xrMoveSpeed: 2.6, // m/s
+  xrMoveDeadZone: 0.18, // zone morte du stick
+  punchMinSpeed: 1.15, // vitesse de main minimale pour frapper (VR)
 };
 
 // --------------------------------------------------------------------------
@@ -73309,6 +73313,7 @@ class Game {
     this.priceEditing = false;
     this.scannerAlertTimer = 0;
     this.handTrack = new Map();
+    this.paused = false;
 
     this.targets = new Set();
     this.targetList = [];
@@ -73486,23 +73491,31 @@ class Game {
 
   setupPhysicsBounds() {
     const p = this.physics;
-    // murs (intérieur)
-    p.addStaticBox(0, 1.6, ROOM.minZ - 0.1, 9.2, 1.6, 0.12);
-    p.addStaticBox(0, 1.6, ROOM.maxZ + 0.1, 9.2, 1.6, 0.12);
-    p.addStaticBox(ROOM.minX - 0.1, 1.6, 0, 0.12, 1.6, 12.2);
-    p.addStaticBox(ROOM.maxX + 0.1, 1.6, 0, 0.12, 1.6, 12.2);
+    // murs (intérieur) — marqués comme occluders pour empêcher d'interagir
+    // à travers les murs (raycast des manettes / souris).
+    const walls = [
+      p.addStaticBox(0, 1.6, ROOM.minZ - 0.1, 9.2, 1.6, 0.12),
+      p.addStaticBox(0, 1.6, ROOM.maxZ + 0.1, 9.2, 1.6, 0.12),
+      p.addStaticBox(ROOM.minX - 0.1, 1.6, 0, 0.12, 1.6, 12.2),
+      p.addStaticBox(ROOM.maxX + 0.1, 1.6, 0, 0.12, 1.6, 12.2),
+    ];
     // comptoir
-    p.addStaticBox(COUNTER.x, COUNTER.height / 2, COUNTER.z, COUNTER.width / 2, COUNTER.height / 2, COUNTER.depth / 2);
+    walls.push(
+      p.addStaticBox(COUNTER.x, COUNTER.height / 2, COUNTER.z, COUNTER.width / 2, COUNTER.height / 2, COUNTER.depth / 2),
+    );
 
     // Laboratoire : parois vitrées, établi et porte verrouillée
     const lab = LAB;
     const doorMinZ = lab.doorZ - lab.doorWidth / 2;
     const doorMaxZ = lab.doorZ + lab.doorWidth / 2;
-    p.addStaticBox((lab.minX + lab.maxX) / 2, 1.4, lab.minZ, (lab.maxX - lab.minX) / 2, 1.4, 0.06);
-    p.addStaticBox(lab.minX, 1.4, (lab.minZ + doorMinZ) / 2, 0.06, 1.4, (doorMinZ - lab.minZ) / 2);
-    p.addStaticBox(lab.minX, 1.4, (doorMaxZ + lab.maxZ) / 2, 0.06, 1.4, (lab.maxZ - doorMaxZ) / 2);
+    walls.push(
+      p.addStaticBox((lab.minX + lab.maxX) / 2, 1.4, lab.minZ, (lab.maxX - lab.minX) / 2, 1.4, 0.06),
+      p.addStaticBox(lab.minX, 1.4, (lab.minZ + doorMinZ) / 2, 0.06, 1.4, (doorMinZ - lab.minZ) / 2),
+      p.addStaticBox(lab.minX, 1.4, (doorMaxZ + lab.maxZ) / 2, 0.06, 1.4, (lab.maxZ - doorMaxZ) / 2),
+    );
     p.addStaticBox(lab.station.x, 0.5, lab.station.z, 0.85, 0.5, 0.4);
     this.lab.doorBody = p.addStaticBox(lab.minX, 1.4, lab.doorZ, 0.06, 1.4, lab.doorWidth / 2);
+    for (const body of walls) body.occluder = true;
   }
 
   spawnLooseObjects() {
@@ -73724,6 +73737,7 @@ class Game {
 
   updateHandPush(dt) {
     if (!this.player || !this.player.hands) return;
+    const climbing = this.player.isXR && this.player.gorillaClimbing;
     for (const hand of this.player.hands) {
       if (hand.isXR && !hand.source) {
         this.handTrack.delete(hand.index);
@@ -73736,7 +73750,12 @@ class Game {
         const vy = (p.y - prev.y) / dt;
         const vz = (p.z - prev.z) / dt;
         const speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
-        if (speed > 0.9) this.physics.pushAt(p, { x: vx, y: vy, z: vz }, 0.5);
+        // En VR, les mains du gorilla passent vite près du sol : sans ce
+        // filtre, chaque pas éjectait les caisses et produits au sol.
+        const lowHand = hand.isXR && p.y < 1.1;
+        if (speed > 0.9 && !lowHand && !climbing) {
+          this.physics.pushAt(p, { x: vx, y: vy, z: vz }, 0.5);
+        }
         prev.copy(p);
       } else {
         this.handTrack.set(hand.index, p);
@@ -74664,29 +74683,8 @@ class Game {
       return;
     }
 
-    // 3. frapper un client proche (voleur exposé ou simple client à détrousser)
-    const hp = hand.getWorldPosition(new THREE.Vector3());
-    let target = null;
-    let targetDist = TUNING.punchRange;
-    for (const c of this.customers.customers) {
-      if (c.removeMe || c.escaped || c.caught || c.ragdoll) continue;
-      if (c.robbed && !c.thief) continue;
-      const dx = c.group.position.x - hp.x;
-      const dz = c.group.position.z - hp.z;
-      const dy = 1.1 - hp.y;
-      const d = Math.sqrt(dx * dx + dz * dz + dy * dy * 0.4);
-      if (d < targetDist) {
-        targetDist = d;
-        target = c;
-      }
-    }
-    if (target) {
-      if (target.thief && target.exposed) this.punchThief(target, hand);
-      else this.punchCustomer(target, hand);
-      return;
-    }
-
-    // 4. objet pointé
+    // 3. objet pointé (prioritaire sur le coup de poing : on ne veut pas
+    // frapper un client quand on visait un article / le scanner).
     if (hover?.interactable) {
       const it = hover.interactable;
       if (it.kind === 'scanItem') {
@@ -74695,6 +74693,34 @@ class Game {
       }
       if (it.kind === 'sign') {
         this.toggleSign();
+        return;
+      }
+    }
+
+    // 4. frapper un client proche (voleur exposé ou simple client à détrousser)
+    // Uniquement avec un vrai geste de la main en VR : sinon un client qui
+    // passe près de la main pendant un scan se faisait détrousser.
+    const hp = hand.getWorldPosition(new THREE.Vector3());
+    const handSpeed = hand.speed || 0;
+    const canPunch = !hand.isXR || handSpeed >= TUNING.punchMinSpeed;
+    if (canPunch) {
+      let target = null;
+      let targetDist = TUNING.punchRange;
+      for (const c of this.customers.customers) {
+        if (c.removeMe || c.escaped || c.caught || c.ragdoll) continue;
+        if (c.robbed && !c.thief) continue;
+        const dx = c.group.position.x - hp.x;
+        const dz = c.group.position.z - hp.z;
+        const dy = 1.1 - hp.y;
+        const d = Math.sqrt(dx * dx + dz * dz + dy * dy * 0.4);
+        if (d < targetDist) {
+          targetDist = d;
+          target = c;
+        }
+      }
+      if (target) {
+        if (target.thief && target.exposed) this.punchThief(target, hand);
+        else this.punchCustomer(target, hand);
         return;
       }
     }
@@ -75234,6 +75260,10 @@ class Game {
   // -----------------------------------------------------------------------
   resolveCircle(pos, radius = 0.3, opts = {}) {
     const allowDoor = !!opts.allowDoor;
+    // En escalade (corps au-dessus du sol), on ignore le mobilier bas pour
+    // pouvoir se poser sur / passer au-dessus des gondoles. Les murs de la
+    // pièce et du laboratoire restent solides.
+    const elevated = !!opts.elevated;
     pos.x = Math.max(ROOM.minX + radius, Math.min(ROOM.maxX - radius, pos.x));
 
     // Les clients peuvent franchir la porte vitrée pour entrer/sortir.
@@ -75250,23 +75280,25 @@ class Game {
     // Inutile de tester le mobilier intérieur quand on est dehors.
     if (pos.z < ROOM.minZ - 0.2) return;
 
-    this.pushOutBox(
-      pos,
-      COUNTER.x,
-      COUNTER.z,
-      COUNTER.width / 2 + radius,
-      COUNTER.depth / 2 + radius,
-    );
+    if (!elevated) {
+      this.pushOutBox(
+        pos,
+        COUNTER.x,
+        COUNTER.z,
+        COUNTER.width / 2 + radius,
+        COUNTER.depth / 2 + radius,
+      );
 
-    for (const shelf of this.shelves) {
-      if (!shelf.owned || shelf === this.movingShelf) continue;
-      const e = this.itemHalfExtents(shelf.catalog, shelf.slot.rot || 0);
-      this.pushOutBox(pos, shelf.slot.x, shelf.slot.z, e.hx - 0.05 + radius, e.hz - 0.05 + radius);
-    }
-    for (const furniture of this.furniture) {
-      if (!furniture.owned || !furniture.catalog.solid || furniture === this.movingShelf) continue;
-      const e = this.itemHalfExtents(furniture.catalog, furniture.slot.rot || 0);
-      this.pushOutBox(pos, furniture.slot.x, furniture.slot.z, e.hx - 0.05 + radius, e.hz - 0.05 + radius);
+      for (const shelf of this.shelves) {
+        if (!shelf.owned || shelf === this.movingShelf) continue;
+        const e = this.itemHalfExtents(shelf.catalog, shelf.slot.rot || 0);
+        this.pushOutBox(pos, shelf.slot.x, shelf.slot.z, e.hx - 0.05 + radius, e.hz - 0.05 + radius);
+      }
+      for (const furniture of this.furniture) {
+        if (!furniture.owned || !furniture.catalog.solid || furniture === this.movingShelf) continue;
+        const e = this.itemHalfExtents(furniture.catalog, furniture.slot.rot || 0);
+        this.pushOutBox(pos, furniture.slot.x, furniture.slot.z, e.hx - 0.05 + radius, e.hz - 0.05 + radius);
+      }
     }
 
     // Laboratoire : parois, porte (tant qu'elle est fermée) et établi.
@@ -75296,7 +75328,9 @@ class Game {
     if (!this.lab.owned) {
       this.pushOutBox(pos, LAB.minX, LAB.doorZ, 0.08 + radius, LAB.doorWidth / 2 + radius);
     }
-    this.pushOutBox(pos, LAB.station.x, LAB.station.z, 0.85 + radius, 0.4 + radius);
+    if (!elevated) {
+      this.pushOutBox(pos, LAB.station.x, LAB.station.z, 0.85 + radius, 0.4 + radius);
+    }
   }
 
   pushOutBox(pos, cx, cz, halfW, halfD) {
@@ -75478,6 +75512,10 @@ class Hand {
     this.prevStick = false;
     this.rayLine = null;
     this.tip = null;
+    this.speed = 0;
+    this.velocity = new THREE.Vector3();
+    this._prevWorld = new THREE.Vector3();
+    this.hasPrevWorld = false;
     this._q = new THREE.Quaternion();
     this._v = new THREE.Vector3();
   }
@@ -75499,6 +75537,7 @@ class Hand {
   }
 
   pulse(strength = 0.5, duration = 40) {
+    if (this.player && this.player.haptics === false) return;
     const gp = this.source?.gamepad;
     const actuator = gp?.hapticActuators?.[0];
     if (!actuator) return;
@@ -75550,6 +75589,20 @@ class Player {
     this.snapCooldown = 0;
     this.turnArmed = true;
     this.grabs = new Map();
+
+    // Réglages VR (modifiables dans le menu des deux sticks cliqués).
+    this.locomotion = 'both'; // 'gorilla' | 'stick' | 'both'
+    this.turnAngle = Math.PI / 6; // 30°
+    this.haptics = true;
+    this.dominantHand = 'right';
+    this.xrMoveSpeed = TUNING.xrMoveSpeed;
+    this.xrFloorY = 0; // 1.6 si l'espace « local » est utilisé (pas de local-floor)
+    this.xrReferenceType = 'local-floor';
+    this.foveation = 0.5;
+    this.lastHand = null;
+    this.started = false;
+    this.vrSettings = null;
+    this._handPrevTmp = new THREE.Vector3();
 
     // Locomotion gorilla (VR) : positions précédentes des mains au sol.
     this.gorillaPrev = new Map();
@@ -75753,15 +75806,20 @@ class Player {
   //  Cycle de vie
   // -----------------------------------------------------------------------
   startDesktop() {
+    const first = !this.started;
+    this.started = true;
     this.enabled = true;
     this.isXR = false;
     this.hands = [this.desktopHand];
     this.camera.position.set(0, 1.62, 0);
     this.camera.rotation.set(0, 0, 0);
-    this.rig.position.set(PLAYER_SPAWN.x, 0, PLAYER_SPAWN.z);
-    this.rig.rotation.y = PLAYER_SPAWN.yaw;
-    this.yaw = PLAYER_SPAWN.yaw;
-    this.pitch = 0;
+    if (first) {
+      this.rig.position.set(PLAYER_SPAWN.x, 0, PLAYER_SPAWN.z);
+      this.rig.rotation.y = PLAYER_SPAWN.yaw;
+      this.pitch = 0;
+    }
+    this.rig.position.y = 0;
+    this.yaw = this.rig.rotation.y;
     this.desktopHandObject.visible = true;
     this.audio.init();
     this.requestLock();
@@ -75800,6 +75858,8 @@ class Player {
   }
 
   enterXR() {
+    const first = !this.started;
+    this.started = true;
     this.enabled = true;
     this.isXR = true;
     this.hands = this.xrHands;
@@ -75807,14 +75867,18 @@ class Player {
     this.desktopHandObject.visible = false;
     this.camera.position.set(0, 0, 0);
     this.camera.rotation.set(0, 0, 0);
-    this.rig.position.set(PLAYER_SPAWN.x, 0, PLAYER_SPAWN.z);
-    this.rig.rotation.y = PLAYER_SPAWN.yaw;
-    this.yaw = PLAYER_SPAWN.yaw;
-    this.pitch = 0;
+    if (first) {
+      this.rig.position.set(PLAYER_SPAWN.x, 0, PLAYER_SPAWN.z);
+      this.rig.rotation.y = PLAYER_SPAWN.yaw;
+      this.pitch = 0;
+    }
+    // La pose PC est conservée en entrant en VR ; seul le sol est recalé.
+    this.rig.position.y = this.xrFloorY;
+    this.yaw = this.rig.rotation.y;
     this.audio.init();
     this.resetGorillaTracking();
     this.game.showToast(
-      'Gorilla VR : mains au sol = avancer · sur un mur = grimper · geste vers le bas = sauter · gâchette près d’un client = frapper.',
+      'VR : sticks = marcher/tourner · mains au sol = gorilla · gâchette = agir · poignée = prendre.',
       '#9fe7ff',
       9000,
     );
@@ -75828,14 +75892,32 @@ class Player {
     this.desktopHandObject.visible = true;
     this.camera.position.set(0, 1.62, 0);
     this.camera.rotation.set(0, 0, 0);
-    this.rig.position.set(PLAYER_SPAWN.x, 0, PLAYER_SPAWN.z);
-    this.rig.rotation.y = PLAYER_SPAWN.yaw;
-    this.yaw = PLAYER_SPAWN.yaw;
+    // On conserve la position et l'orientation : pas de téléportation au spawn.
+    this.rig.position.y = 0;
+    this.yaw = this.rig.rotation.y;
     this.pitch = 0;
     this.resetGorillaTracking();
     if (!this.dragLook) {
       document.getElementById('pause-hint')?.classList.add('show');
     }
+  }
+
+  // Recentre le point de vue : le regard actuel devient l'avant du magasin.
+  recenterXR() {
+    if (!this.isXR) return;
+    const head = this.camera.getWorldPosition(new THREE.Vector3());
+    const dir = this.camera.getWorldDirection(new THREE.Vector3());
+    const currentYaw = Math.atan2(-dir.x, -dir.z);
+    this.rig.rotation.y -= currentYaw;
+    this.rig.updateMatrixWorld(true);
+    const newHead = this.camera.getWorldPosition(new THREE.Vector3());
+    this.rig.position.x += head.x - newHead.x;
+    this.rig.position.z += head.z - newHead.z;
+    this.rig.position.y = this.xrFloorY;
+    this.yaw = this.rig.rotation.y;
+    this.gorillaVel.set(0, 0, 0);
+    this.resetGorillaTracking();
+    this.game.showToast('Position recentrée.', '#39e6a0', 2200);
   }
 
   forceRelease() {
@@ -75844,7 +75926,14 @@ class Player {
         // Ne pas laisser l'objet orphelin dans le repère de la manette.
         this.scene.attach(grab.object);
       }
-      if (grab.mode === 'custom') this.game.endSignGrab();
+      // Libère aussi le corps Cannon (sinon il reste KINEMATIC en l'air) et
+      // vide game.heldCrate / le grab d'enseigne.
+      this.game.handleRelease(
+        grab.hand,
+        grab.object,
+        grab.mode,
+        grab.velocity || new THREE.Vector3(),
+      );
     }
     this.grabs.clear();
   }
@@ -75880,6 +75969,22 @@ class Player {
     const session = this.renderer.xr.getSession();
     if (!session) return;
 
+    // Vitesse des mains (m/s) : sert au lancer et à exiger un vrai geste
+    // pour frapper un client.
+    for (const hand of this.xrHands) {
+      if (!hand.gripObject) continue;
+      hand.getWorldPosition(this._handPrevTmp);
+      if (hand.hasPrevWorld && dt > 0) {
+        hand.velocity.copy(this._handPrevTmp).sub(hand._prevWorld).divideScalar(dt);
+        hand.speed = hand.velocity.length();
+      } else {
+        hand.velocity.set(0, 0, 0);
+        hand.speed = 0;
+      }
+      hand._prevWorld.copy(this._handPrevTmp);
+      hand.hasPrevWorld = true;
+    }
+
     let moveX = 0;
     let moveY = 0;
     let turn = 0;
@@ -75900,15 +76005,11 @@ class Player {
       const ax = axes.length >= 4 ? axes[2] : axes[0];
       const ay = axes.length >= 4 ? axes[3] : axes[1];
       const handed = hand.source.handedness;
+      const isDominant =
+        handed === this.dominantHand ||
+        (handed !== 'left' && handed !== 'right' && hand.index === (this.dominantHand === 'right' ? 1 : 0));
 
-      if (handed === 'left') {
-        moveX = ax;
-        moveY = ay;
-        usedLeft = true;
-      } else if (handed === 'right') {
-        turn = ax;
-        usedRight = true;
-      } else if (!usedLeft) {
+      if (!isDominant) {
         moveX = ax;
         moveY = ay;
         usedLeft = true;
@@ -75929,6 +76030,10 @@ class Player {
             ? 'left'
             : 'right';
 
+      if (trigger || grip || stickClick || Math.hypot(ax, ay) > 0.35) {
+        this.lastHand = hand;
+      }
+
       if (trigger && !hand.prevTrigger) {
         this.game.handleTrigger(hand.hover, hand);
         hand.pulse(0.35, 30);
@@ -75947,6 +76052,8 @@ class Player {
           this.game.toggleSign();
           hand.pulse(0.25, 25);
         }
+        // Stick gauche enfoncé : ouvre/ferme les réglages VR.
+        if (stickClick && !hand.prevStick) this.toggleVRSettings();
       } else {
         if (buttonA && !hand.prevA) {
           this.game.buildRotate();
@@ -75967,11 +76074,18 @@ class Player {
       hand.prevStick = stickClick;
     }
 
-    // Un cran de rotation par poussée de stick : il faut revenir au neutre
-    // avant de pouvoir tourner à nouveau.
-    if (Math.abs(turn) > 0.7) {
+    const menuOpen = !!this.vrSettings?.isOpen;
+
+    // Rotation : soit fluide (turnAngle = 0), soit par crans. Un cran par
+    // poussée de stick : il faut revenir au neutre avant de tourner à nouveau.
+    if (!menuOpen && this.turnAngle === 0) {
+      if (Math.abs(turn) > 0.2) {
+        this.snapTurn(-turn * 1.8 * dt);
+      }
+      this.turnArmed = true;
+    } else if (!menuOpen && Math.abs(turn) > 0.7) {
       if (this.turnArmed && this.snapCooldown <= 0) {
-        this.snapTurn(turn > 0 ? -Math.PI / 6 : Math.PI / 6);
+        this.snapTurn(turn > 0 ? -this.turnAngle : this.turnAngle);
         this.snapCooldown = 0.35;
         this.turnArmed = false;
       }
@@ -75979,8 +76093,110 @@ class Player {
       this.turnArmed = true;
     }
 
-    // Déplacement « gorilla » : pas de jambes, on pousse le sol avec les mains.
-    this.updateGorillaLocomotion(dt);
+    // Déplacement lisse aux sticks (confort / mode assis). Le gorilla reste
+    // disponible en parallèle selon le réglage.
+    if (!menuOpen && this.locomotion !== 'gorilla') {
+      this.updateStickLocomotion(dt, moveX, moveY);
+    } else if (menuOpen) {
+      this.gorillaVel.set(0, 0, 0);
+    }
+
+    if (!menuOpen && this.locomotion !== 'stick') {
+      // Déplacement « gorilla » : pas de jambes, on pousse le sol avec les mains.
+      this.updateGorillaLocomotion(dt);
+    }
+  }
+
+  updateStickLocomotion(dt, moveX, moveY) {
+    const mag = Math.hypot(moveX, moveY);
+    const dead = TUNING.xrMoveDeadZone;
+    if (mag <= dead) return;
+    const nx = moveX / mag;
+    const ny = moveY / mag;
+    const amount = Math.min(1, (mag - dead) / (1 - dead));
+    const forward = this._moveForward || (this._moveForward = new THREE.Vector3());
+    const right = this._moveRight || (this._moveRight = new THREE.Vector3());
+    const up = this._moveUp || (this._moveUp = new THREE.Vector3(0, 1, 0));
+    this.camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() < 1e-5) {
+      forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    }
+    forward.normalize();
+    right.crossVectors(forward, up).normalize();
+    // Stick haut = -Y sur Quest : on inverse pour avancer.
+    const dx = right.x * nx - forward.x * ny;
+    const dz = right.z * nx - forward.z * ny;
+    const len = Math.hypot(dx, dz) || 1;
+    const step = this.xrMoveSpeed * amount * dt;
+    this.rig.position.x += (dx / len) * step;
+    this.rig.position.z += (dz / len) * step;
+    this.collide(this.rig.position);
+    this.gorillaVel.set(0, 0, 0);
+    this.gorillaContact = false;
+  }
+
+  toggleVRSettings() {
+    if (!this.vrSettings) return;
+    this.vrSettings.toggle();
+  }
+
+  // --- Réglages VR (appelés par le menu VRSettings) ---------------------
+  cycleLocomotion() {
+    const order = ['both', 'stick', 'gorilla'];
+    const i = order.indexOf(this.locomotion);
+    this.locomotion = order[(i + 1) % order.length];
+    if (this.vrSettings) this.vrSettings.panel.redraw();
+    const labels = {
+      both: 'Déplacement : gorilla + sticks.',
+      stick: 'Déplacement : sticks uniquement (mode assis).',
+      gorilla: 'Déplacement : gorilla uniquement.',
+    };
+    this.game.showToast(labels[this.locomotion], '#9fe7ff', 2200);
+    this.gorillaVel.set(0, 0, 0);
+  }
+
+  cycleTurnAngle() {
+    const angles = [Math.PI / 6, Math.PI / 4, Math.PI / 2, 0];
+    const current = angles.findIndex((a) => Math.abs(a - this.turnAngle) < 1e-3);
+    this.turnAngle = angles[(current + 1) % angles.length];
+    if (this.vrSettings) this.vrSettings.panel.redraw();
+    this.game.showToast(
+      this.turnAngle === 0 ? 'Rotation : fluide.' : `Rotation : ${Math.round((this.turnAngle * 180) / Math.PI)}°.`,
+      '#9fe7ff',
+      2200,
+    );
+  }
+
+  toggleHaptics() {
+    this.haptics = !this.haptics;
+    if (this.vrSettings) this.vrSettings.panel.redraw();
+    this.game.showToast(this.haptics ? 'Haptique activée.' : 'Haptique coupée.', '#9fe7ff', 1800);
+  }
+
+  swapDominantHand() {
+    this.dominantHand = this.dominantHand === 'right' ? 'left' : 'right';
+    if (this.vrSettings) this.vrSettings.panel.redraw();
+    this.game.showToast(
+      `Main dominante : ${this.dominantHand === 'right' ? 'droite' : 'gauche'}.`,
+      '#9fe7ff',
+      2200,
+    );
+  }
+
+  cycleFoveation() {
+    const values = [0.5, 0.25, 0, 0.75, 1];
+    const i = values.findIndex((v) => Math.abs(v - this.foveation) < 1e-3);
+    this.foveation = values[(i + 1) % values.length];
+    this.renderer.xr.setFoveation(this.foveation);
+    if (this.vrSettings) this.vrSettings.panel.redraw();
+    this.game.showToast(
+      this.foveation === 0
+        ? 'Fovéation : netteté maximale (plus lourd).'
+        : `Fovéation : ${Math.round(this.foveation * 100)} %.`,
+      '#9fe7ff',
+      2200,
+    );
   }
 
   // -----------------------------------------------------------------------
@@ -76042,7 +76258,7 @@ class Player {
     // (hauteur du casque) et s'adapte quand on se baisse.
     const headPos = this.camera.getWorldPosition(this._gorillaHead || (this._gorillaHead = new THREE.Vector3()));
     const contactY = Math.min(TUNING.gorillaContactY, headPos.y - TUNING.gorillaReach);
-    const grounded = this.rig.position.y < 0.05;
+    const grounded = this.rig.position.y <= this.xrFloorY + 0.05;
     this.gorillaJumpCooldown = Math.max(0, this.gorillaJumpCooldown - dt);
 
     let gx = 0;
@@ -76106,7 +76322,7 @@ class Player {
       this.rig.position.x -= cx * TUNING.gorillaClimbPush;
       this.rig.position.y -= cy * TUNING.gorillaClimbPush;
       this.rig.position.z -= cz * TUNING.gorillaClimbPush;
-      this.rig.position.y = Math.max(0, Math.min(TUNING.gorillaClimbMax, this.rig.position.y));
+      this.rig.position.y = Math.max(this.xrFloorY, Math.min(TUNING.gorillaClimbMax, this.rig.position.y));
       this.collide(this.rig.position);
       this.gorillaVy = 0;
       this.gorillaContact = true;
@@ -76172,8 +76388,8 @@ class Player {
     if (!this.gorillaClimbing) {
       this.gorillaVy -= TUNING.gorillaGravity * dt;
       this.rig.position.y += this.gorillaVy * dt;
-      if (this.rig.position.y <= 0) {
-        this.rig.position.y = 0;
+      if (this.rig.position.y <= this.xrFloorY) {
+        this.rig.position.y = this.xrFloorY;
         this.gorillaVy = 0;
       }
     }
@@ -76219,7 +76435,10 @@ class Player {
   }
 
   collide(pos) {
-    this.game.resolveCircle(pos, 0.32);
+    // Au-dessus du sol (escalade), on ignore le mobilier bas pour pouvoir se
+    // poser sur les gondoles ; les murs restent bloquants.
+    const elevated = this.isXR && this.rig.position.y - this.xrFloorY > 0.5;
+    this.game.resolveCircle(pos, 0.32, { elevated });
   }
 
   // -----------------------------------------------------------------------
@@ -76258,9 +76477,22 @@ class Player {
   throwGrab(hand) {
     const grab = this.grabs.get(hand.index);
     if (!grab) return;
-    const dir = this.camera.getWorldDirection(new THREE.Vector3());
-    const speed = 8.5;
-    grab.velocity.set(dir.x * speed, Math.max(0, dir.y * speed) + 1.4, dir.z * speed);
+    const dir = new THREE.Vector3();
+    if (hand.isXR) {
+      // En VR, on lance dans la direction de la main (pas du regard).
+      hand.getRay(this.tmp, dir);
+    } else {
+      this.camera.getWorldDirection(dir);
+    }
+    const handSpeed = hand.speed || 0;
+    const speed = hand.isXR ? Math.min(14, 6.5 + handSpeed * 1.5) : 8.5;
+    grab.velocity.copy(dir).multiplyScalar(speed);
+    if (hand.isXR) {
+      grab.velocity.addScaledVector(hand.velocity, 0.65);
+      grab.velocity.y += 0.8;
+    } else {
+      grab.velocity.y = Math.max(0, dir.y * speed) + 1.4;
+    }
     this.audio.place();
     this.releaseGrab(hand);
   }
@@ -76284,6 +76516,69 @@ class Player {
   // -----------------------------------------------------------------------
   //  Visée / survol
   // -----------------------------------------------------------------------
+  // Distance (le long du rayon) à laquelle un mur/comptoir bloque la vue.
+  // Renvoie null si aucun occluder n'est touché avant maxDist.
+  staticRayDistance(origin, dir, maxDist) {
+    const statics = this.game.physics?.statics;
+    if (!statics) return null;
+    let best = null;
+    for (const body of statics) {
+      if (!body.occluder) continue;
+      const shape = body.shapes && body.shapes[0];
+      if (!shape || !shape.halfExtents) continue;
+      const hx = shape.halfExtents.x;
+      const hy = shape.halfExtents.y;
+      const hz = shape.halfExtents.z;
+      const q = body.quaternion;
+      const yaw = 2 * Math.atan2(q.y, q.w);
+      const cos = Math.cos(yaw);
+      const sin = Math.sin(yaw);
+      const px = origin.x - body.position.x;
+      const py = origin.y - body.position.y;
+      const pz = origin.z - body.position.z;
+      const ox = cos * px - sin * pz;
+      const oy = py;
+      const oz = sin * px + cos * pz;
+      const dx = cos * dir.x - sin * dir.z;
+      const dy = dir.y;
+      const dz = sin * dir.x + cos * dir.z;
+
+      let tmin = 0;
+      let tmax = maxDist;
+      const slabs = [
+        [ox, dx, hx],
+        [oy, dy, hy],
+        [oz, dz, hz],
+      ];
+      let blocked = false;
+      for (const [o, d, h] of slabs) {
+        if (Math.abs(d) < 1e-6) {
+          if (Math.abs(o) > h) {
+            blocked = true;
+            break;
+          }
+        } else {
+          let t1 = (-h - o) / d;
+          let t2 = (h - o) / d;
+          if (t1 > t2) {
+            const tmp = t1;
+            t1 = t2;
+            t2 = tmp;
+          }
+          tmin = Math.max(tmin, t1);
+          tmax = Math.min(tmax, t2);
+          if (tmin > tmax) {
+            blocked = true;
+            break;
+          }
+        }
+      }
+      if (blocked) continue;
+      if (tmin >= 0 && tmin <= maxDist && (best === null || tmin < best)) best = tmin;
+    }
+    return best;
+  }
+
   updateHover() {
     const hoveredPanels = new Set();
     let anyHover = false;
@@ -76317,6 +76612,13 @@ class Player {
         }
         if (found) break;
       }
+
+      // Un mur / le comptoir entre la main et la cible bloque l'interaction.
+      if (found) {
+        const blocker = this.staticRayDistance(this.origin, this.dir, found.hit.distance + 0.5);
+        if (blocker !== null && blocker < found.hit.distance - 0.08) found = null;
+      }
+
       hand.hover = found;
 
       if (found) {
@@ -76346,8 +76648,9 @@ class Player {
     }
 
     if (this.game.buildMode) {
+      const active = this.lastHand;
       const primary = this.isXR
-        ? this.hands.find((h) => h.source) || null
+        ? (active && active.source ? active : this.hands.find((h) => h.source)) || null
         : this.desktopHand;
       if (primary && !primary.hover?.panel) {
         primary.getRay(this.origin, this.dir);
@@ -76424,7 +76727,281 @@ function makeGorillaArm(left = false) {
 }
 
 
-// ===== src/main.js =====
+// ---------------------------------------------------------------------------
+//  HUD VR : informations + toasts flottants devant la vue
+// ---------------------------------------------------------------------------
+class VRHud {
+  constructor(player, game, options = {}) {
+    this.player = player;
+    this.game = game;
+    this.debug = !!options.debug;
+    this.acc = 0;
+    this.fps = 0;
+    this.lastToast = '';
+    this.toastText = '';
+    this.toastColor = '#eaf1fb';
+
+    this.panel = new CanvasPanel({
+      width: 0.66,
+      height: 0.18,
+      pixelWidth: 768,
+      pixelHeight: 210,
+      transparent: true,
+      doubleSide: true,
+      draw: (ctx, p) => this.drawHud(ctx, p),
+    });
+    this.panel.mesh.position.set(0, -0.3, -0.62);
+    this.panel.mesh.renderOrder = 1000;
+    this.panel.material.depthTest = false;
+    this.panel.material.depthWrite = false;
+    this.panel.mesh.visible = false;
+    player.camera.add(this.panel.mesh);
+
+    this.toastPanel = new CanvasPanel({
+      width: 0.72,
+      height: 0.17,
+      pixelWidth: 1024,
+      pixelHeight: 240,
+      transparent: true,
+      doubleSide: true,
+      draw: (ctx, p) => this.drawToast(ctx, p),
+    });
+    this.toastPanel.mesh.position.set(0, 0.2, -0.78);
+    this.toastPanel.mesh.renderOrder = 1001;
+    this.toastPanel.material.depthTest = false;
+    this.toastPanel.material.depthWrite = false;
+    this.toastPanel.mesh.visible = false;
+    player.camera.add(this.toastPanel.mesh);
+  }
+
+  update(dt) {
+    const inXR = this.player.isXR;
+    this.panel.mesh.visible = inXR;
+    if (!inXR) {
+      this.toastPanel.mesh.visible = false;
+      return;
+    }
+    if (dt > 0) {
+      const instant = 1 / Math.max(0.0001, dt);
+      this.fps = this.fps ? this.fps * 0.9 + instant * 0.1 : instant;
+    }
+    this.acc += dt;
+    if (this.acc > 0.22) {
+      this.acc = 0;
+      this.panel.redraw();
+    }
+
+    const active = this.game.toast && this.game.toast.until > performance.now() ? this.game.toast : null;
+    const text = active ? active.text : '';
+    if (text !== this.lastToast) {
+      this.lastToast = text;
+      this.toastText = text;
+      this.toastColor = active?.color || '#eaf1fb';
+      this.toastPanel.redraw();
+    }
+    this.toastPanel.mesh.visible = !!active;
+  }
+
+  drawHud(ctx, panel) {
+    const game = this.game;
+    const W = panel.pixelWidth;
+    const H = panel.pixelHeight;
+    ctx.clearRect(0, 0, W, H);
+    roundRect(ctx, 0, 0, W, H, 20);
+    ctx.fillStyle = 'rgba(6,12,22,0.84)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(95,184,255,0.42)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.textBaseline = 'middle';
+    ctx.font = '800 30px Inter, system-ui, sans-serif';
+    ctx.fillStyle = '#eaf1fb';
+    ctx.textAlign = 'left';
+    ctx.fillText(`💰 ${money(game.money)}`, 22, 40);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = game.money < 0 ? '#ff8a94' : '#9fe7ff';
+    ctx.fillText(`JOUR ${game.day}  ·  ${game.clockString()}`, W - 22, 40);
+
+    ctx.textAlign = 'left';
+    ctx.font = '700 25px Inter, system-ui, sans-serif';
+    ctx.fillStyle = game.isOpen ? '#39e6a0' : '#ffd76e';
+    ctx.fillText(game.isOpen ? '● OUVERT' : '● FERMÉ', 22, 88);
+    ctx.fillStyle = '#9fe7ff';
+    ctx.fillText(`File ${game.queueCount()}`, 210, 88);
+    const thieves = game.activeThieves();
+    ctx.fillStyle = thieves > 0 ? '#ff8a94' : '#93a6c2';
+    ctx.fillText(thieves > 0 ? `⚠ ${thieves} VOLEUR${thieves > 1 ? 'S' : ''}` : 'Aucun voleur', 340, 88);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#ffd76e';
+    ctx.fillText(`★ ${game.reputation.toFixed(1).replace('.', ',')}/5`, W - 22, 88);
+
+    ctx.textAlign = 'left';
+    ctx.font = '600 20px Inter, system-ui, sans-serif';
+    ctx.fillStyle = '#93a6c2';
+    const o = game.objective;
+    const goal = o
+      ? `Objectif : ${o.done ? '✓ ' : ''}${o.label}${o.done ? '' : ` (${Math.min(o.progress, o.target)}/${o.target})`}`
+      : 'Objectif : —';
+    ctx.fillText(goal.slice(0, 74), 22, 130);
+
+    if (this.debug) {
+      const info = this.player.renderer.info.render;
+      ctx.font = '600 18px ui-monospace, monospace';
+      ctx.fillStyle = '#7ee7b8';
+      ctx.fillText(
+        `FPS ${this.fps.toFixed(0)}  ·  ${info.calls} draw  ·  ${(info.triangles / 1000).toFixed(0)}k tris`,
+        22,
+        172,
+      );
+    }
+  }
+
+  drawToast(ctx, panel) {
+    const W = panel.pixelWidth;
+    const H = panel.pixelHeight;
+    ctx.clearRect(0, 0, W, H);
+    if (!this.toastText) return;
+    roundRect(ctx, 4, 4, W - 8, H - 8, 22);
+    ctx.fillStyle = 'rgba(6,12,22,0.92)';
+    ctx.fill();
+    ctx.strokeStyle = this.toastColor;
+    ctx.lineWidth = 3;
+    ctx.globalAlpha = 0.75;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    ctx.font = '800 34px Inter, system-ui, sans-serif';
+    ctx.fillStyle = this.toastColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const maxWidth = W - 56;
+    const words = this.toastText.split(' ');
+    const lines = [];
+    let line = '';
+    for (const word of words) {
+      const test = line ? `${line} ${word}` : word;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        lines.push(line);
+        line = word;
+        if (lines.length === 2) break;
+      } else {
+        line = test;
+      }
+    }
+    if (lines.length < 2 && line) lines.push(line);
+    const shown = lines.slice(0, 2);
+    const startY = H / 2 - ((shown.length - 1) * 36) / 2;
+    shown.forEach((text, i) => ctx.fillText(text, W / 2, startY + i * 36));
+  }
+}
+
+
+// ---------------------------------------------------------------------------
+//  Menu de réglages VR (stick gauche cliqué)
+// ---------------------------------------------------------------------------
+class VRSettings {
+  constructor(player, game) {
+    this.player = player;
+    this.game = game;
+    this.isOpen = false;
+    this.panel = new CanvasPanel({
+      width: 0.9,
+      height: 0.58,
+      pixelWidth: 1024,
+      pixelHeight: 680,
+      doubleSide: true,
+      draw: (ctx, p) => this.draw(ctx, p),
+    });
+    this.panel.mesh.position.set(0, 0.02, -0.95);
+    this.panel.mesh.renderOrder = 1002;
+    this.panel.material.depthTest = false;
+    this.panel.material.depthWrite = false;
+    this.panel.mesh.visible = false;
+    player.camera.add(this.panel.mesh);
+    // Pour que le survol des mains soit nettoyé correctement.
+    game.panels.push(this.panel);
+  }
+
+  toggle() {
+    this.isOpen = !this.isOpen;
+    this.panel.mesh.visible = this.isOpen;
+    if (this.isOpen) {
+      this.game.addTarget(this.panel.mesh);
+      this.panel.redraw();
+      this.game.showToast('Réglages VR — visez un bouton et appuyez sur la gâchette.', '#9fe7ff', 3500);
+    } else {
+      this.game.removeTarget(this.panel.mesh);
+    }
+  }
+
+  draw(ctx, panel) {
+    const player = this.player;
+    const W = panel.pixelWidth;
+    ctx.clearRect(0, 0, W, panel.pixelHeight);
+    roundRect(ctx, 0, 0, W, panel.pixelHeight, 26);
+    ctx.fillStyle = 'rgba(7,13,24,0.97)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(95,184,255,0.5)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    panel.text('RÉGLAGES VR', 40, 48, { size: 38, color: UI.text });
+    panel.text('Stick gauche cliqué pour fermer', W - 40, 48, {
+      size: 18,
+      color: UI.muted,
+      align: 'right',
+      bold: false,
+    });
+
+    const rows = [
+      ['Déplacement', this.locomotionLabel(), () => player.cycleLocomotion()],
+      ['Rotation', this.turnLabel(), () => player.cycleTurnAngle()],
+      ['Haptique', player.haptics ? 'OUI' : 'NON', () => player.toggleHaptics()],
+      ['Main dominante', player.dominantHand === 'right' ? 'DROITE' : 'GAUCHE', () => player.swapDominantHand()],
+      ['Fovéation', String(player.foveation ?? 0.5), () => player.cycleFoveation()],
+      ['Position', 'RECENTRER', () => player.recenterXR()],
+    ];
+    let y = 96;
+    for (const [label, value, onClick] of rows) {
+      panel.text(label.toUpperCase(), 44, y + 28, { size: 24, color: UI.muted });
+      panel.button({
+        id: `vr-${label}`,
+        x: 470,
+        y,
+        w: 500,
+        h: 56,
+        label: value,
+        color: '#20304d',
+        fontSize: 24,
+        onClick,
+      });
+      y += 74;
+    }
+    panel.button({
+      id: 'vr-close',
+      x: 470,
+      y,
+      w: 500,
+      h: 56,
+      label: 'FERMER',
+      color: '#4a2430',
+      fontSize: 24,
+      onClick: () => this.toggle(),
+    });
+  }
+
+  locomotionLabel() {
+    return { both: 'GORILLA + STICKS', gorilla: 'GORILLA', stick: 'STICKS' }[this.player.locomotion];
+  }
+
+  turnLabel() {
+    const deg = Math.round((this.player.turnAngle * 180) / Math.PI);
+    return `${deg}°`;
+  }
+}
+
+
 
 // ---------------------------------------------------------------------------
 //  Rendu / scène
@@ -76447,8 +77024,8 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(
   70,
   window.innerWidth / window.innerHeight,
-  0.05,
-  220,
+  0.08,
+  90,
 );
 
 const audio = new AudioManager();
@@ -76456,6 +77033,15 @@ const game = new Game({ scene, camera, renderer, audio });
 const player = new Player({ renderer, camera, scene, game, audio });
 game.player = player;
 game.start();
+
+// HUD flottant et réglages VR (le HUD n'apparaît qu'en session immersive).
+const vrDebug = new URLSearchParams(location.search).has('vrdebug');
+const vrHud = new VRHud(player, game, { debug: vrDebug });
+const vrSettings = new VRSettings(player, game);
+player.vrSettings = vrSettings;
+
+// Le jeu ne tourne pas tant que l'overlay de démarrage est affiché.
+game.paused = true;
 
 // petits réglages de test : ?fast
 if (new URLSearchParams(location.search).has('fast')) {
@@ -76529,6 +77115,7 @@ function updateHTMLHUD() {
 playBtn.addEventListener('click', () => {
   overlay.classList.add('hidden');
   pauseHint.classList.remove('show');
+  game.paused = false;
   player.startDesktop();
 });
 
@@ -76765,6 +77352,11 @@ async function enterVR() {
     }
   }
   renderer.xr.setReferenceSpaceType(referenceType);
+  player.xrReferenceType = referenceType;
+  // Sans `local-floor`, l'origine est au niveau de la tête : on compense la
+  // hauteur (1,6 m) pour que le sol du jeu reste atteignable en gorilla.
+  player.xrFloorY = referenceType === 'local' ? 1.6 : 0;
+  player.foveation = 0.5;
 
   try {
     await renderer.xr.setSession(session);
@@ -76817,6 +77409,7 @@ renderer.xr.addEventListener('sessionstart', () => {
   player.enterXR();
   overlay.classList.add('hidden');
   pauseHint.classList.remove('show');
+  game.paused = false;
 });
 
 renderer.xr.addEventListener('sessionend', () => {
@@ -76824,6 +77417,7 @@ renderer.xr.addEventListener('sessionend', () => {
   overlay.classList.remove('hidden');
   playBtn.textContent = 'REPRENDRE';
   pauseHint.classList.remove('show');
+  game.paused = true;
   setVRStatus('Session VR terminée. Cliquez sur REPRENDRE.', 'info');
 });
 
@@ -76834,7 +77428,8 @@ const clock = new THREE.Clock();
 
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
-  game.update(dt);
+  if (!game.paused) game.update(dt);
+  vrHud.update(dt);
   renderer.render(scene, camera);
 
   hudAccumulator += dt;
@@ -76859,6 +77454,8 @@ window.addEventListener('resize', () => {
 window.game = game;
 window.player = player;
 window.audio = audio;
+window.vrHud = vrHud;
+window.vrSettings = vrSettings;
 
 })();
     </script>

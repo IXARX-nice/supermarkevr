@@ -9,7 +9,7 @@
 > contraintes à respecter et les pièges connus. Tiens-le à jour après chaque
 > changement important (fonctionnalité, déploiement, commande).
 
-Dernière mise à jour : 2026-12-09 (branche `main`, arbre propre). Voir §12 pour l'historique.
+Dernière mise à jour : 2026-12-10 (branche `main`). Voir §12 pour l'historique.
 
 ---
 
@@ -25,8 +25,11 @@ libre des gondoles, caisse (carte + espèces) et portique antivol.
   (`dist/supermarche-vr.html`) jouable en double-clic, **hors-ligne**.
 - Le jeu est aussi **hébergé sur GitHub Pages** (voir §4).
 
-Le code source est **modulaire** (`src/`), mais un build script réunit tout dans
-l'unique fichier `dist/supermarche-vr.html`.
+Le **code réellement servi** est le bundle mono-fichier `index.html` (Three.js +
+Cannon + tous les modules inline, non minifié). `dist/supermarche-vr.html` en
+est la copie exacte. `src/`, `style.css` et `tools/build-single.mjs` sont
+**obsolètes** : ne pas relancer `npm run build:single`, il écraserait le bundle
+avec une version plus ancienne (sans gorilla, sans coups, sans réputation).
 
 ---
 
@@ -36,14 +39,17 @@ l'unique fichier `dist/supermarche-vr.html`.
    serveur applicatif, pas d'API. Le jeu tourne 100 % en local dans le
    navigateur. `server.mjs` est **uniquement** un serveur de fichiers statiques
    pour le développement ; il ne fait partie d'aucune logique de jeu.
-2. **Chemins relatifs obligatoires** dans `index.html`, `style.css` et `src/` :
-   `./style.css`, `./vendor/…`, `./src/main.js`. **Jamais** de `/` en tête, car
-   le site est servi sous `https://ixarx-nice.github.io/supermarkevr/`.
-3. **Dépendances vendoriées** (aucun CDN) : `vendor/three.module.js`
-   (Three.js r160) et `vendor/cannon-es.js` (Cannon-es 0.20.0, MIT), résolues via
-   l'import map de `index.html` (`"three"`, `"cannon-es"`).
-4. **Toujours régénérer le build mono-fichier** après avoir touché `index.html`,
-   `style.css` ou `src/` : `npm run build:single`. Le fichier `dist/` est versionné.
+2. **Chemins relatifs obligatoires** dans `index.html` : **jamais** de `/` en
+   tête, car le site est servi sous
+   `https://ixarx-nice.github.io/supermarkevr/`. (Le bundle actuel n'a plus
+   aucune référence externe : Three.js et Cannon-es y sont inline.)
+3. **Aucune dépendance CDN** : Three.js r160 et Cannon-es 0.20.0 sont vendoriés
+   dans `vendor/` **et** inlinés dans le bundle servi.
+4. **Ne pas relancer `npm run build:single`.** Le bundle `index.html` est la
+   source de vérité : éditer directement le script inline, puis
+   `node --check` sur le script extrait, puis copier vers
+   `dist/supermarche-vr.html`. Le fichier `dist/` est versionné et doit rester
+   **identique** au `index.html` racine.
 5. **UI et textes en français.** Le public est francophone.
 6. **Ne jamais committer de token/secret.** `.gitignore` exclut `.env`, les logs, etc.
 
@@ -53,12 +59,15 @@ l'unique fichier `dist/supermarche-vr.html`.
 
 ```bash
 npm start                 # serveur statique dev sur http://localhost:8000
-npm run build:single      # régénère dist/supermarche-vr.html (hors-ligne)
-node --check src/*.js     # vérif syntaxe (à lancer après édition)
+# Vérif syntaxe du script inline du bundle :
+node -e "const fs=require('fs');const h=fs.readFileSync('index.html','utf8');const m=/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/g.exec(h);fs.writeFileSync('/tmp/opencode/inline.js',m[1])" \
+  && node --check /tmp/opencode/inline.js
+# Ne PAS lancer npm run build:single (voir §2.4).
 ```
 
 Test rapide : ouvrir `http://localhost:8000/?fast` → journées courtes,
-livraisons et clients accélérés.
+livraisons et clients accélérés. `?vrdebug` affiche en VR un HUD FPS / draw
+calls / triangles.
 
 ---
 
@@ -67,8 +76,8 @@ livraisons et clients accélérés.
 - Dépôt : `https://github.com/IXARX-nice/supermarkevr` — **public**, branche `main`.
 - **GitHub Pages** (en ligne, HTTPS, WebXR OK) :
   **https://ixarx-nice.github.io/supermarkevr/**
-  - Le site déployé est l'app **modulaire** (racine = `index.html`).
-  - Le build mono-fichier reste téléchargeable à `/dist/supermarche-vr.html`.
+  - Le site déployé est le **bundle mono-fichier** (`index.html` racine).
+  - Sa copie téléchargeable est `/dist/supermarche-vr.html` (identique).
 - Workflow : `.github/workflows/deploy-pages.yml`
   - se déclenche sur `push` vers `main` (et `workflow_dispatch`) ;
   - copie `index.html`, `style.css`, `src/`, `vendor/`, `dist/`,
@@ -76,21 +85,25 @@ livraisons et clients accélérés.
   - nécessite Pages activé en **Source = GitHub Actions** (déjà fait).
 - **Release** : `v1.0.0` contient `supermarche-vr.html` en pièce jointe.
 - **Cache** : GitHub Pages sert tout en `Cache-Control: max-age=600` (10 min).
-  `index.html` référence donc `style.css?v=…` et `src/main.js?v=…` :
-  **incrémenter cette version** (`v=AAAAMMJJx`) à chaque déploiement notable, et
-  pour forcer un rafraîchissement immédiat ouvrir l'URL avec un paramètre
+  Pour forcer un rafraîchissement immédiat, ouvrir l'URL avec un paramètre
   (`…/supermarkevr/?v=1`). Un simple `Ctrl+Shift+R` fonctionne aussi.
 - La VR exige un **contexte sécurisé** : HTTPS (Pages) ou `localhost`.
-- **⚠️ Build actuellement servi (2026-12-09)** : `index.html` **et**
-  `dist/supermarche-vr.html` sont le build mono-fichier « 1.2 » fourni par
-  l'utilisateur (standalone, aucune référence externe). `src/` reste la base
-  modulaire mais **ne pilote plus la page racine** tant que l'ancien
-  `index.html` modulaire n'est pas restauré (visible dans l'historique git).
-  Ce build 1.2 **contient désormais** les correctifs porte/fin de journée de
-  `c55704a`, réappliqués directement dans le standalone, ainsi que les
-  correctifs de démarrage VR (bouton toujours actif, options dégradées,
-  détection iframe/Quest). Ne pas relancer `npm run build:single` sans décider
-  quoi garder.
+- **⚠️ Source de vérité (2026-12-10)** : `index.html` **et**
+  `dist/supermarche-vr.html` sont le bundle mono-fichier « 1.2 » (standalone,
+  aucune référence externe), avec les correctifs VR suivants appliqués
+  directement dans le bundle :
+  - sticks fonctionnels (déplacement lisse + rotation réglable) ;
+  - trois modes de locomotion (gorilla + sticks / sticks / gorilla) ;
+  - menu de réglages VR (stick gauche cliqué) et HUD/toasts flottants ;
+  - coup de poing conditionné à un vrai geste, objet visé prioritaire ;
+  - poussée des mains désactivée près du sol et en escalade ;
+  - lancer dans la direction de la main ;
+  - `forceRelease` libère réellement les corps Cannon ;
+  - interaction bloquée par les murs/comptoir (occluders) ;
+  - pause hors session / overlay, `?vrdebug`, fovéation réglable ;
+  - entrée/sortie VR sans téléportation, bouton « recentrer ».
+  `src/` reste la base modulaire mais **ne pilote plus la page racine**. Ne pas
+  relancer `npm run build:single` sans décider quoi garder.
 
 > Pour pousser : le PAT n'est **pas** stocké dans le dépôt. Utiliser un fichier
 > temporaire hors du dépôt puis le supprimer (voir §10).
@@ -99,32 +112,37 @@ livraisons et clients accélérés.
 
 ## 5. Architecture et responsabilités
 
-Ordre des modules pour le build mono-fichier (`tools/build-single.mjs`,
-`MODULE_ORDER`) — les imports sont retirés, tout partage un même scope :
+Le bundle `index.html` est **un seul script inline** organisé en sections
+commentées dans cet ordre (héritées de `tools/build-single.mjs`) :
 
 ```
 config → textures → models → physics → world → ui → audio → customers → game → player → main
 ```
 
-| Fichier | Rôle |
+Repères dans le bundle : `class Hand`, `class Player`, `class Game`,
+`class CanvasPanel`, `class VRHud`, `class VRSettings`, puis `src/main.js`.
+Les classes VR (`VRHud`, `VRSettings`) sont placées **après** `Player` et
+**avant** la section rendu.
+
+| Élément | Rôle |
 | --- | --- |
-| `index.html` | overlay de démarrage (boutons PC / VR), HUD HTML, import map |
-| `style.css` | styles overlay, HUD, réticule, toast |
-| `src/config.js` | produits, `TUNING`, géométrie (`ROOM`, `COUNTER`, `SHELF`, `SHELF_SLOTS`), waypoints |
-| `src/textures.js` | textures procédurales (sol, murs, étiquettes, posters, argent) |
-| `src/models.js` | modèles low-poly : personnes détaillées, caisses centrées, gondoles |
-| `src/physics.js` | `PhysicsWorld` Cannon-es : sol/murs/comptoir statiques, objets dynamiques, grab/release/throw, poussée des mains |
-| `src/world.js` | magasin, façade, comptoir, **portique antivol** (`refs.antitheft`), scanner de caisse (`refs.scanner`), décor, lumières |
-| `src/ui.js` | panneaux 3D canvas : HUD monde, terminal, caisse/étiquette, éditeur de prix, paiement, aide |
-| `src/audio.js` | sons synthétisés (aucun asset audio) |
-| `src/customers.js` | `CustomerManager` + `Customer` : IA, file, voleurs furtifs, portique, blocage |
-| `src/game.js` | état global, économie, commandes/livraisons, ventes, construction, journées, collisions |
-| `src/player.js` | contrôles PC (`ZQSD`/WASD/flèches) + XR, raycast, hover, grab/throw, construction |
-| `src/main.js` | renderer, WebXR, boucle, HUD HTML, boutons PC/VR |
+| `index.html` | **bundle complet déployé** : overlay de démarrage, HUD HTML, Three.js + Cannon + tout le jeu inline |
+| `dist/supermarche-vr.html` | copie exacte du bundle (téléchargement hors-ligne) |
 | `webxr-test.html` | page de diagnostic WebXR autonome (sans jeu), déployée à la racine |
 | `server.mjs` | serveur statique de dev uniquement |
-| `tools/build-single.mjs` | assemble Three + Cannon + modules en un HTML unique |
-| `vendor/` | Three.js et Cannon-es vendoriés |
+| `src/` | ancienne base modulaire (**obsolète**, non déployée) |
+| `style.css` | ancien style de l'app modulaire (**obsolète**, inliné dans le bundle) |
+| `vendor/` | Three.js et Cannon-es vendoriés (non utilisés par le bundle) |
+
+### Couche VR (dans le bundle)
+- `Player` : locomotion gorilla + sticks, raycast, hover, grab/throw,
+  construction, réglages (`locomotion`, `turnAngle`, `haptics`,
+  `dominantHand`, `foveation`, `xrFloorY`, `xrReferenceType`).
+- `VRHud` : HUD attaché à la caméra (argent, jour/heure, file, voleurs,
+  réputation, objectif) + toasts flottants ; mode `?vrdebug` (FPS, draw calls).
+- `VRSettings` : panneau tête-verrouillée ouvert avec le **stick gauche
+  cliqué** (locomotion, rotation, haptique, main dominante, fovéation,
+  recentrage, fermer).
 
 ---
 
@@ -204,14 +222,22 @@ PC : `ZQSD`/`WASD`/flèches (Maj = courir), souris (ou clic+glisser),
 clic gauche = interagir/scanner/frapper, `E` prendre/lâcher, `F` lancer,
 `B` construire, `R` tourner, `Échap` quitter la construction, `O` panneau, `M` son.
 
-VR (**locomotion « gorilla »**, build 1.2) : pas de jambes. Baissez les mains
-vers le sol et poussez pour avancer — l'élan continue un peu après avoir lâché.
-**Murs et meubles se grimpent** en posant les mains sur une paroi ; un **geste
-rapide vers le bas** déclenche un petit saut. Stick droit = tourner par crans.
-Gâchette = interagir / placer / reposer un produit, ou **frapper un client pour
-lui voler son portefeuille** (attention à la réputation). Poignée = prendre et
-lancer. Le **terminal** permet de choisir gondoles, mobilier et décorations,
-puis de les placer, les tourner ou les supprimer.
+VR (**build 1.2**) : deux façons de se déplacer, réglables dans le menu
+(stick gauche cliqué) :
+- **sticks** : stick gauche = marcher (relatif au regard), stick droit =
+  tourner par crans (30°/45°/90°) ou en fluide ; mode assis possible ;
+- **gorilla** : baissez les mains vers le sol et poussez pour avancer — l'élan
+  continue un peu après avoir lâché. **Murs et meubles se grimpent** en posant
+  les mains sur une paroi (le mobilier bas est ignoré au-dessus de 0,5 m) ; un
+  **geste rapide vers le bas** déclenche un petit saut.
+Gâchette = interagir / placer / reposer un produit. Frapper un client (et lui
+voler son portefeuille) exige un **vrai geste rapide** (`punchMinSpeed`) et
+l'objet visé est toujours traité en priorité. Poignée = prendre / lancer (dans
+la direction de la main). Boutons A/X et B/Y : construction, enseigne, rotation,
+suppression. Le **terminal** permet de choisir gondoles, mobilier et
+décorations, puis de les placer, les tourner ou les supprimer.
+Le menu VR (stick gauche cliqué) règle : déplacement, rotation, haptique, main
+dominante, fovéation, recentrage. HUD + toasts flottants devant la vue en VR.
 Le PC garde les contrôles classiques ci-dessus (aucune locomotion gorilla).
 
 ---
@@ -219,7 +245,13 @@ Le PC garde les contrôles classiques ci-dessus (aucune locomotion gorilla).
 ## 9. Debug et tests
 
 - `?fast` : `daySeconds = 70`, `deliveryTime = 2`, `spawnMin/Max = 3/5`.
-- Globals : `window.game`, `window.player`, `window.audio`.
+- `?vrdebug` : HUD VR enrichi (FPS, draw calls, triangles) — à utiliser casque
+  sur la tête pour mesurer (cible ≈ 13,9 ms sur Quest 2 à 72 Hz).
+- Globals : `window.game`, `window.player`, `window.audio`, `window.vrHud`,
+  `window.vrSettings`.
+- `game.paused` : vrai tant que l'overlay est affiché ou hors session VR. La
+  boucle appelle `game.update(dt)` seulement si `!game.paused` ; le rendu et le
+  HUD VR continuent.
 - Points d'entrée programmatiques utiles : `game.toggleBuildMode()`,
   `game.validatePlacement(...)`, `game.buildPlaceHere()`, `game.tryStock(hand)`,
   `game.scanItem(mesh)`, `game.beginSale(c)`, `game.paymentValidateCard()`,
@@ -249,11 +281,14 @@ Le PC garde les contrôles classiques ci-dessus (aucune locomotion gorilla).
   `refs.antitheft` (matériau `gateLightMat`), le **scanner de caisse** garde
   `refs.scanner` / `refs.scannerPos`. Réintroduire un doublon `scanner`/`lightMat`
   dans `world.js` casse la syntaxe (déjà arrivé).
-- Le build mono-fichier retire les `import`/`export` : **l'ordre des modules
-  compte**. Ajouter un module ⇒ l'insérer dans `MODULE_ORDER` avant ses
-  dépendances.
-- Three.js/Cannon sont vendoriés : ne pas réintroduire d'import CDN.
-- Un nouveau panneau 3D se déclare via `game.panels` + `game.addTarget(mesh)`.
+- **Ne pas** éditer `src/` en croyant modifier le jeu : le bundle `index.html`
+  est la seule source déployée. Après édition du script inline, toujours
+  revérifier la syntaxe (voir §3) puis recopier dans `dist/`.
+- Les correctifs VR (sticks, HUD, menu) ont été appliqués **dans le bundle**,
+  pas dans `src/player.js` / `src/main.js`. Ne pas les « réappliquer » depuis
+  `src/`, cela créerait deux versions divergentes.
+- Ajouter un panneau tête-verrouillée ⇒ le déclarer via `game.panels` et
+  `game.addTarget(mesh)` quand il est visible, sinon le survol reste collé.
 - Les caisses ont leur origine **au centre** (indispensable pour Cannon).
 - Ne pas mettre de `fetch`/WebSocket dans le jeu, même pour du « debug ».
 - Tokens : écrire un PAT dans un fichier temporaire **hors du dépôt** (ex.
@@ -264,8 +299,7 @@ Le PC garde les contrôles classiques ci-dessus (aucune locomotion gorilla).
 
 ## 11. État d'avancement
 
-Fait et vérifié (navigateur, build modulaire **et** mono-fichier, sans erreur
-console) :
+Fait et vérifié (navigateur, bundle déployé, sans erreur console) :
 - Physique Cannon-es : caisses/produits dynamiques, prise, lancer (`F`),
   poussée des mains.
 - Construction libre : placement/déplacement/rotation de gondoles.
@@ -292,10 +326,38 @@ console) :
   fenêtre de permission du casque. Le journal console préfixe les détails par
   `[VR]`.
 - **GitHub Pages** : workflow opérationnel, site en ligne (200) et testé.
+- **Correctifs VR (2026-12-10)** appliqués dans le bundle :
+  - sticks : `updateStickLocomotion` (relatif au regard), rotation par crans
+    (30°/45°/90°) ou fluide, `dominantHand` inversable, mode assis ;
+  - trois modes : `both` (défaut), `stick`, `gorilla` ;
+  - menu `VRSettings` (stick gauche cliqué) + HUD/toasts `VRHud` devant la vue ;
+  - `?vrdebug` : FPS / draw calls / triangles ;
+  - gâchette : l'objet visé passe avant le coup ; coup seulement si
+    `hand.speed >= TUNING.punchMinSpeed` (1,15 m/s) ;
+  - `updateHandPush` : aucune poussée sous 1,1 m ni en escalade ;
+  - lancer : direction de la main + vitesse de la main (`hand.velocity`) ;
+  - `forceRelease` : `game.handleRelease` pour chaque main (plus de caisse
+    KINEMATIC orpheline) ;
+  - `staticRayDistance` : murs/comptoir (`body.occluder`) bloquent le raycast ;
+  - construction : dernière main active (`lastHand`) ;
+  - entrée/sortie VR : pose conservée, `recenterXR()`, `xrFloorY = 1,6` si
+    espace `local` ;
+  - escalade : collision « elevated » (mobilier bas ignoré au-dessus de 0,5 m),
+    `gorillaClimbMax = 3,2` ; `camera.near/far = 0,08/90` ;
+  - pause : `game.paused` vrai hors overlay / hors session.
+- Vérifié en navigateur (localhost, `?vrdebug`) : aucune erreur console, HUD
+  VR dessiné, menu et réglages fonctionnels (locomotion, rotation, haptique,
+  main dominante, fovéation). VR réelle validée plus tôt dans l'émulateur IWER.
 
 À faire / pistes :
-- Tester la VR sur un vrai casque (Rift S / Quest) — impossible en automatisation.
-- Peaufiner l'UX de construction en VR.
+- Tester ces correctifs sur un vrai casque (Quest 2/3, Rift S) — impossible en
+  automatisation ; l'émulateur IWER ne reflète ni les performances ni le
+  contexte navigateur.
+- Téléport, vignette, fondu sur snap turn (non implémentés).
+- Poke (toucher un panneau à la main), prise de proximité, barre de
+  construction au poignet, audio spatialisé.
+- Optimisations Quest : instancing des produits, LOD clients, fusion des
+  statiques ; mesurer avec `?vrdebug`.
 - `Setup.exe` (lanceur léger ouvrant Chrome/Edge) pour la distribution PC.
 - Ajouter l'ami comme collaborateur si le dépôt repasse privé (sinon il est public).
 - OTA / service worker pour la version web.
@@ -322,3 +384,9 @@ console) :
 - (commit suivant) — VR calquée sur le `VRButton` de three.js (aucune feature
   obligatoire), diagnostic copiable dans l'overlay, détection WebView, page de
   test `webxr-test.html` déployée pour isoler navigateur/appareil vs jeu.
+- (ce commit) — gros correctif VR du bundle : sticks fonctionnels + 3 modes de
+  locomotion, menu de réglages VR, HUD/toasts flottants, `?vrdebug`, coup
+  accidentel corrigé, poussée des mains filtrée, lancer depuis la main,
+  `forceRelease` complet, occlusion murs/comptoir, escalade au-dessus des
+  gondoles, pose conservée à l'entrée/sortie VR, pause hors session,
+  `camera.near/far` réduits ; `AGENTS.md` réécrit (bundle = source de vérité).
