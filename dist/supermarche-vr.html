@@ -605,6 +605,240 @@ button.secondary:hover {
   }
 }
 
+/* ------------------------------------------------------- compteur de FPS */
+#fps {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 12;
+  display: none;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(7, 13, 24, 0.9);
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.45;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+#fps.show {
+  display: block;
+}
+
+#fps.warn {
+  color: var(--amber);
+}
+
+#fps.bad {
+  color: var(--red);
+}
+
+/* ------------------------------------------------------- menu de réglages */
+#settings {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 22px 16px;
+  background: rgba(3, 7, 14, 0.72);
+  backdrop-filter: blur(6px);
+}
+
+#settings.open {
+  display: flex;
+}
+
+.settings-card {
+  width: min(720px, 100%);
+  max-height: min(88vh, 920px);
+  overflow-y: auto;
+  padding: 24px 26px 20px;
+  border-radius: 22px;
+  border: 1px solid rgba(95, 184, 255, 0.26);
+  background: linear-gradient(180deg, rgba(14, 24, 41, 0.98), rgba(8, 14, 25, 0.99));
+  box-shadow: 0 40px 120px rgba(0, 0, 0, 0.66), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(95, 184, 255, 0.35) transparent;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-head h2 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.01em;
+}
+
+.settings-head h2 span {
+  color: var(--green);
+}
+
+.settings-sub {
+  margin: 6px 0 16px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.settings-close {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.settings-close:hover {
+  border-color: rgba(95, 184, 255, 0.55);
+}
+
+.settings-section {
+  margin: 18px 0 4px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  color: var(--muted);
+}
+
+.set-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(95, 184, 255, 0.09);
+}
+
+.set-row:last-of-type {
+  border-bottom: 0;
+}
+
+.set-row label {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.set-row small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.set-row select {
+  min-width: 150px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: #0b1626;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.set-row input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--green);
+}
+
+.set-row input[type="range"] {
+  width: 180px;
+  accent-color: var(--green);
+}
+
+.set-row input[type="range"]:disabled {
+  opacity: 0.45;
+}
+
+.set-scale {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.set-value {
+  min-width: 56px;
+  text-align: right;
+  color: var(--green);
+  font-weight: 800;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.settings-foot button {
+  padding: 11px 18px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font: inherit;
+  font-weight: 800;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.settings-foot button.primary {
+  border-color: rgba(57, 230, 160, 0.6);
+  background: linear-gradient(180deg, #1f9d55, #167a41);
+  color: #eafff5;
+}
+
+.settings-foot button:hover {
+  filter: brightness(1.12);
+}
+
+.settings-note {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+@media (max-width: 560px) {
+  .set-row {
+    grid-template-columns: 1fr;
+  }
+
+  .set-row input[type="range"] {
+    width: 100%;
+  }
+
+  .set-row select {
+    width: 100%;
+  }
+
+  .set-scale {
+    width: 100%;
+  }
+}
+
     </style>
   </head>
   <body>
@@ -638,13 +872,122 @@ button.secondary:hover {
       <div class="hud-hint">
         <b>ZQSD / WASD</b> (ou flèches) déplacer · <b>souris</b> regarder · <b>clic</b> interagir ·
         <b>E</b> prendre / lâcher · <b>F</b> lancer · <b>B</b> construire ·
-        <b>R</b> tourner · <b>O</b> panneau · <b>M</b> son
+        <b>R</b> tourner · <b>O</b> panneau · <b>M</b> son · <b>Échap</b> réglages
       </div>
     </div>
 
     <div id="crosshair"></div>
     <div id="pause-hint">Cliquez pour reprendre le jeu</div>
     <div id="toast"></div>
+    <div id="fps"></div>
+
+    <!-- Menu de réglages (Échap) -->
+    <div id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="settings-card">
+        <div class="settings-head">
+          <h2 id="settings-title">RÉGLAGES <span>DU JEU</span></h2>
+          <button type="button" class="settings-close" id="set-close" aria-label="Fermer les réglages">✕</button>
+        </div>
+        <p class="settings-sub">
+          Échap ou « Reprendre » pour retourner au magasin. Les réglages sont
+          enregistrés uniquement sur cet appareil.
+        </p>
+
+        <div class="settings-section">AFFICHAGE</div>
+        <div class="set-row">
+          <label for="set-showfps">Afficher les FPS<small>Compteur en haut à droite (FPS, temps d'image, draw calls).</small></label>
+          <input type="checkbox" id="set-showfps" />
+        </div>
+        <div class="set-row">
+          <label for="set-fps">Limite de FPS<small>Bride le rendu pour chauffer moins et consommer moins.</small></label>
+          <select id="set-fps">
+            <option value="30">30</option>
+            <option value="60">60</option>
+            <option value="72">72</option>
+            <option value="90">90</option>
+            <option value="120">120</option>
+            <option value="144">144</option>
+            <option value="0">Illimité</option>
+          </select>
+        </div>
+        <div class="set-row">
+          <label for="set-adaptive">Qualité adaptative<small>Ajuste toute seule la résolution pour garder un jeu fluide.</small></label>
+          <input type="checkbox" id="set-adaptive" />
+        </div>
+        <div class="set-row">
+          <label for="set-scale">Échelle de rendu<small>Plus bas = plus fluide, image plus douce. 100 % = netteté maximale.</small></label>
+          <div class="set-scale">
+            <input type="range" id="set-scale" min="50" max="100" step="5" />
+            <span class="set-value" id="set-scale-value">100 %</span>
+          </div>
+        </div>
+        <div class="set-row">
+          <label for="set-shadows">Ombres<small>Coûteuses : « Non » libère le plus de FPS.</small></label>
+          <select id="set-shadows">
+            <option value="off">Non</option>
+            <option value="low">Basse</option>
+            <option value="medium">Moyenne</option>
+            <option value="high">Haute</option>
+          </select>
+        </div>
+        <div class="set-row">
+          <label for="set-fov">Champ de vision<small>Vision plus large, effet de vitesse plus marqué.</small></label>
+          <div class="set-scale">
+            <input type="range" id="set-fov" min="60" max="90" step="1" />
+            <span class="set-value" id="set-fov-value">70°</span>
+          </div>
+        </div>
+        <div class="set-row">
+          <label for="set-headbob">Head-bob<small>Léger balancement de la caméra à la marche.</small></label>
+          <input type="checkbox" id="set-headbob" />
+        </div>
+
+        <div class="settings-section">AUDIO</div>
+        <div class="set-row">
+          <label for="set-volume">Volume général<small>Touche M pour couper / remettre le son.</small></label>
+          <div class="set-scale">
+            <input type="range" id="set-volume" min="0" max="100" step="1" />
+            <span class="set-value" id="set-volume-value">100 %</span>
+          </div>
+        </div>
+        <div class="set-row">
+          <label for="set-muted">Couper le son<small>Même effet que la touche M.</small></label>
+          <input type="checkbox" id="set-muted" />
+        </div>
+
+        <div class="settings-section">CONTRÔLES</div>
+        <div class="set-row">
+          <label for="set-sens">Sensibilité souris<small>Multiplicateur du regard à la souris.</small></label>
+          <div class="set-scale">
+            <input type="range" id="set-sens" min="20" max="250" step="5" />
+            <span class="set-value" id="set-sens-value">100 %</span>
+          </div>
+        </div>
+        <div class="set-row">
+          <label for="set-inverty">Inverser l'axe Y<small>Souris vers le haut = regard vers le bas.</small></label>
+          <input type="checkbox" id="set-inverty" />
+        </div>
+        <div class="set-row">
+          <div>
+            <label>Commandes PC</label>
+            <small>
+              ZQSD/WASD/flèches · souris regarder · clic agir · E prendre ·
+              F lancer · B construire · R tourner · O panneau · M son ·
+              Échap réglages
+            </small>
+          </div>
+        </div>
+
+        <div class="settings-foot">
+          <button type="button" id="set-reset">Réinitialiser</button>
+          <button type="button" class="primary" id="set-resume">Reprendre</button>
+        </div>
+        <p class="settings-note">
+          Réglages locaux (localStorage) : aucune connexion, aucune donnée envoyée.
+          La VR garde son propre menu (stick gauche cliqué).
+        </p>
+      </div>
+    </div>
 
     <div id="overlay">
       <div class="overlay-bg"></div>
@@ -691,7 +1034,7 @@ button.secondary:hover {
         <div class="controls">
           <div>
             <h3>PC</h3>
-            <p>ZQSD ou WASD (ou flèches) pour marcher, souris pour regarder (ou clic maintenu + glisser), clic gauche pour interagir, E pour prendre / lâcher un objet, F pour lancer, B pour construire. Prenez les produits des rayons et reposez-les avec la gâchette. R pour tourner un meuble, O pour le panneau. Suppression : 80 % du prix remboursé.</p>
+            <p>ZQSD ou WASD (ou flèches) pour marcher, souris pour regarder (ou clic maintenu + glisser), clic gauche pour interagir, E pour prendre / lâcher un objet, F pour lancer, B pour construire, M pour couper le son, Échap pour les réglages (FPS, volume, qualité). Prenez les produits des rayons et reposez-les avec la gâchette. R pour tourner un meuble, O pour le panneau. Suppression : 80 % du prix remboursé.</p>
           </div>
           <div>
             <h3>VR (Quest / PC VR)</h3>
@@ -75429,6 +75772,100 @@ function createSeatedPerson() {
   return g;
 }
 
+// ---------------------------------------------------------------------------
+//  Fusion de maillages statiques (réduction du nombre de draw calls)
+// ---------------------------------------------------------------------------
+// Fusionne des Mesh partageant un même matériau dans une seule géométrie.
+// `base` permet de travailler dans le repère local d'un groupe (voitures) ;
+// sans `base`, la fusion se fait en coordonnées monde (décor fixe).
+function buildMergedGeometry(meshes, base) {
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const inv = base ? new THREE.Matrix4().copy(base).invert() : null;
+  const matrix = new THREE.Matrix4();
+  for (const mesh of meshes) {
+    if (!mesh.geometry || !mesh.geometry.attributes.position) continue;
+    mesh.updateWorldMatrix(true, false);
+    const geo = mesh.geometry.index
+      ? mesh.geometry.toNonIndexed()
+      : mesh.geometry.clone();
+    if (inv) matrix.multiplyMatrices(inv, mesh.matrixWorld);
+    else matrix.copy(mesh.matrixWorld);
+    geo.applyMatrix4(matrix);
+    const pos = geo.attributes.position;
+    const nor = geo.attributes.normal;
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+      if (nor) normals.push(nor.getX(i), nor.getY(i), nor.getZ(i));
+      else normals.push(0, 1, 0);
+      if (uv) uvs.push(uv.getX(i), uv.getY(i));
+      else uvs.push(0, 0);
+    }
+    geo.dispose();
+  }
+  if (!positions.length) return null;
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  out.computeBoundingSphere();
+  return out;
+}
+
+function groupMeshesByMaterial(meshes, skip) {
+  const buckets = new Map();
+  for (const mesh of meshes) {
+    if (!mesh || !mesh.isMesh || mesh.isInstancedMesh) continue;
+    if (skip && skip.has(mesh)) continue;
+    if (Array.isArray(mesh.material)) continue;
+    const list = buckets.get(mesh.material);
+    if (list) list.push(mesh);
+    else buckets.set(mesh.material, [mesh]);
+  }
+  return buckets;
+}
+
+// Décor fixe : fusion en coordonnées monde, ajoutée à la scène.
+function mergeStaticMeshes(meshes, scene) {
+  let saved = 0;
+  for (const [material, list] of groupMeshesByMaterial(meshes)) {
+    if (list.length < 2) continue;
+    const geometry = buildMergedGeometry(list, null);
+    if (!geometry) continue;
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'batched';
+    scene.add(mesh);
+    for (const m of list) {
+      if (m.parent) m.parent.remove(m);
+      m.geometry.dispose();
+    }
+    saved += list.length - 1;
+  }
+  return saved;
+}
+
+// Groupe mobile (voiture) : fusion dans le repère du groupe.
+function mergeGroupMeshes(group, skip) {
+  let saved = 0;
+  group.updateMatrixWorld(true);
+  for (const [material, list] of groupMeshesByMaterial(group.children, skip)) {
+    if (list.length < 2) continue;
+    const geometry = buildMergedGeometry(list, group.matrixWorld);
+    if (!geometry) continue;
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'batched';
+    group.add(mesh);
+    for (const m of list) {
+      group.remove(m);
+      m.geometry.dispose();
+    }
+    saved += list.length - 1;
+  }
+  return saved;
+}
+
 function createCar(color = '#b23a2e') {
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({
@@ -75519,6 +75956,10 @@ function createCar(color = '#b23a2e') {
   const passenger = createSeatedPerson();
   passenger.position.set(0.44, 0.9, 0.4);
   g.add(passenger);
+
+  // Regroupe les pièces fixes (carrosserie, vitres, feux…) en quelques meshes :
+  // les roues restent séparées pour pouvoir tourner.
+  mergeGroupMeshes(g, new Set(wheels));
 
   return { group: g, wheels, headMat, tailMat };
 }
@@ -75792,16 +76233,18 @@ function buildWorld(scene) {
   scene.add(road);
 
   const curbMat = new THREE.MeshStandardMaterial({ color: '#9a988f', roughness: 0.95 });
-  addBox(120, 0.17, 0.3, curbMat, 0, 0.03, -16.45);
-  addBox(120, 0.17, 0.3, curbMat, 0, 0.03, -25.15);
+  // Meshes du décor fixe regroupés à la fin pour réduire les draw calls.
+  const cityBatch = [];
+  cityBatch.push(addBox(120, 0.17, 0.3, curbMat, 0, 0.03, -16.45));
+  cityBatch.push(addBox(120, 0.17, 0.3, curbMat, 0, 0.03, -25.15));
 
   // marquage de la route + passage piéton devant la porte
   const lineMat = new THREE.MeshStandardMaterial({ color: '#e8e2c8', roughness: 0.9 });
   for (let x = -38; x <= 38; x += 6) {
-    addBox(2.8, 0.02, 0.16, lineMat, x, 0.005, -20.8);
+    cityBatch.push(addBox(2.8, 0.02, 0.16, lineMat, x, 0.005, -20.8));
   }
   for (let z = -17.3; z >= -24.4; z -= 1.15) {
-    addBox(3.4, 0.02, 0.55, lineMat, 0, 0.006, z);
+    cityBatch.push(addBox(3.4, 0.02, 0.55, lineMat, 0, 0.006, z));
   }
 
   // -------------------------------------------------------------------------
@@ -75846,8 +76289,9 @@ function buildWorld(scene) {
     );
     body.position.set(spec.x, spec.h / 2 - 0.05, spec.z);
     scene.add(body);
-    addBox(spec.w + 0.5, 0.4, 7.5, roofMat, spec.x, spec.h + 0.15, spec.z);
-    addBox(spec.w + 0.3, 0.22, 7.2, roofMat, spec.x, spec.h - 0.2, spec.z);
+    cityBatch.push(body);
+    cityBatch.push(addBox(spec.w + 0.5, 0.4, 7.5, roofMat, spec.x, spec.h + 0.15, spec.z));
+    cityBatch.push(addBox(spec.w + 0.3, 0.22, 7.2, roofMat, spec.x, spec.h - 0.2, spec.z));
 
     // vitrine du rez-de-chaussée
     const glass = new THREE.Mesh(
@@ -75856,9 +76300,11 @@ function buildWorld(scene) {
     );
     glass.position.set(spec.x, 1.4, front + 0.04);
     scene.add(glass);
+    cityBatch.push(glass);
     const shopDoor = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 2.2), shopDoorMat);
     shopDoor.position.set(spec.x + spec.w * 0.28, 1.12, front + 0.06);
     scene.add(shopDoor);
+    cityBatch.push(shopDoor);
 
     // auvent
     const awning = new THREE.Mesh(
@@ -75948,21 +76394,23 @@ function buildWorld(scene) {
     post.add(halo);
     post.position.set(x, 0, -15.75);
     scene.add(post);
+    cityBatch.push(pole, arm, head);
   }
   refs.streetlights.push({ mat: streetHeadMat, haloMat: streetHaloMat });
 
   // bancs, poubelles, borne d'incendie
   const benchMat = new THREE.MeshStandardMaterial({ color: '#6b4a2a', roughness: 0.85 });
   for (const bx of [-13, 13]) {
-    addBox(2.0, 0.09, 0.55, benchMat, bx, 0.5, -15.55);
-    addBox(2.0, 0.42, 0.07, benchMat, bx, 0.72, -15.82);
-    addBox(0.09, 0.5, 0.5, metalDark, bx - 0.9, 0.25, -15.55);
-    addBox(0.09, 0.5, 0.5, metalDark, bx + 0.9, 0.25, -15.55);
+    cityBatch.push(addBox(2.0, 0.09, 0.55, benchMat, bx, 0.5, -15.55));
+    cityBatch.push(addBox(2.0, 0.42, 0.07, benchMat, bx, 0.72, -15.82));
+    cityBatch.push(addBox(0.09, 0.5, 0.5, metalDark, bx - 0.9, 0.25, -15.55));
+    cityBatch.push(addBox(0.09, 0.5, 0.5, metalDark, bx + 0.9, 0.25, -15.55));
   }
   for (const tx of [-5.5, 5.5]) {
     const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.85, 10), metalDark);
     bin.position.set(tx, 0.42, -15.7);
     scene.add(bin);
+    cityBatch.push(bin);
   }
   const hydrant = new THREE.Mesh(
     new THREE.CylinderGeometry(0.14, 0.17, 0.7, 10),
@@ -75970,6 +76418,9 @@ function buildWorld(scene) {
   );
   hydrant.position.set(2.6, 0.35, -15.7);
   scene.add(hydrant);
+
+  // Un seul mesh par matériau pour tout le décor fixe de la ville.
+  mergeStaticMeshes(cityBatch, scene);
 
   // -------------------------------------------------------------------------
   //  Voitures qui circulent (décor, aucune collision)
@@ -78372,6 +78823,7 @@ class AudioManager {
     this.ctx = null;
     this.master = null;
     this.muted = false;
+    this.volume = 1;
     this.ambientStarted = false;
   }
 
@@ -78384,15 +78836,31 @@ class AudioManager {
     if (!AC) return;
     this.ctx = new AC();
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.42;
+    this.master.gain.value = this.muted ? 0 : 0.42 * this.volume;
     this.master.connect(this.ctx.destination);
     this.startAmbient();
+  }
+
+  // Volume général 0..1 (le gain max reste 0,42 pour ne pas saturer).
+  setVolume(volume) {
+    this.volume = Math.min(1, Math.max(0, Number(volume) || 0));
+    if (this.master) {
+      this.master.gain.setTargetAtTime(
+        this.muted ? 0 : 0.42 * this.volume,
+        this.ctx.currentTime,
+        0.05,
+      );
+    }
   }
 
   setMuted(muted) {
     this.muted = muted;
     if (this.master) {
-      this.master.gain.setTargetAtTime(muted ? 0 : 0.42, this.ctx.currentTime, 0.05);
+      this.master.gain.setTargetAtTime(
+        muted ? 0 : 0.42 * this.volume,
+        this.ctx.currentTime,
+        0.05,
+      );
     }
   }
 
@@ -82482,8 +82950,18 @@ class Player {
   setupDesktopInput() {
     document.addEventListener('pointerlockchange', () => {
       this.pointerLocked = document.pointerLockElement === document.body;
+      if (settingsOpen) {
+        document.getElementById('pause-hint')?.classList.remove('show');
+        return;
+      }
       if (!this.pointerLocked && this.enabled && !this.isXR && !this.dragLook) {
-        document.getElementById('pause-hint')?.classList.add('show');
+        // Échap libère la souris sans déclencher de keydown : on ouvre
+        // directement le menu de réglages (pause), comme un menu pause.
+        if (overlay && overlay.classList.contains('hidden') && !settingsOpen) {
+          openSettingsMenu();
+        } else {
+          document.getElementById('pause-hint')?.classList.add('show');
+        }
       } else {
         document.getElementById('pause-hint')?.classList.remove('show');
       }
@@ -82493,7 +82971,7 @@ class Player {
     document.addEventListener('pointerlockerror', () => this.enableDragLook());
 
     document.addEventListener('mousemove', (e) => {
-      if (this.isXR || !this.enabled) return;
+      if (this.isXR || !this.enabled || settingsOpen) return;
 
       if (this.pointerLocked) {
         this.lookFromDelta(e.movementX, e.movementY);
@@ -82511,7 +82989,7 @@ class Player {
     });
 
     document.addEventListener('mousedown', (e) => {
-      if (this.isXR || !this.enabled) return;
+      if (this.isXR || !this.enabled || settingsOpen) return;
       if (e.button !== 0) return;
 
       if (this.pointerLocked) {
@@ -82533,6 +83011,7 @@ class Player {
       if (e.button !== 0 || !this.dragLook || !this.dragging) return;
       this.dragging = false;
       document.body.classList.remove('dragging');
+      if (settingsOpen) return;
       // un clic sans déplacement = interaction
       if (this.dragMoved < 6) {
         this.game.handleTrigger(this.desktopHand.hover, this.desktopHand);
@@ -82545,6 +83024,7 @@ class Player {
     });
 
     window.addEventListener('keydown', (e) => {
+      if (settingsOpen) return;
       this.keys.add(e.code);
       if (!this.enabled || this.isXR) return;
       if (e.code === 'KeyE') {
@@ -82563,9 +83043,7 @@ class Player {
       if (e.code === 'KeyR') {
         this.game.buildRotate();
       }
-      if (e.code === 'Escape') {
-        this.game.toggleBuildMode(false);
-      }
+      // Échap est traité par le gestionnaire global (menu / construction).
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => {
@@ -82576,8 +83054,9 @@ class Player {
   }
 
   lookFromDelta(dx, dy) {
-    this.yaw -= dx * 0.0022;
-    this.pitch -= dy * 0.0022;
+    const sens = 0.0022 * (settings.mouseSensitivity || 1);
+    this.yaw -= dx * sens;
+    this.pitch -= dy * sens * (settings.invertY ? -1 : 1);
     this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch));
     this.rig.rotation.y = this.yaw;
     this.camera.rotation.x = this.pitch;
@@ -82596,8 +83075,8 @@ class Player {
     this.camera.rotation.set(0, 0, 0);
     this.bobPhase = 0;
     this.bobOffset = 0;
-    if (this.camera.fov !== 70) {
-      this.camera.fov = 70;
+    if (this.camera.fov !== settings.fov) {
+      this.camera.fov = settings.fov;
       this.camera.updateProjectionMatrix();
     }
     if (first) {
@@ -82683,8 +83162,8 @@ class Player {
     this.camera.rotation.set(0, 0, 0);
     this.bobPhase = 0;
     this.bobOffset = 0;
-    if (this.camera.fov !== 70) {
-      this.camera.fov = 70;
+    if (this.camera.fov !== settings.fov) {
+      this.camera.fov = settings.fov;
       this.camera.updateProjectionMatrix();
     }
     // On conserve la position et l'orientation : pas de téléportation au spawn.
@@ -82766,10 +83245,12 @@ class Player {
     // champ de vision qui s'ouvre en courant. Purement visuel, sans effet VR.
     const freq = sprinting ? 10.5 : 7.8;
     this.bobPhase = (this.bobPhase || 0) + (moving ? dt * freq : 0);
-    const bobTarget = moving ? Math.sin(this.bobPhase) * (sprinting ? 0.045 : 0.028) : 0;
+    const bobAmount = settings.headBob ? (sprinting ? 0.045 : 0.028) : 0;
+    const bobTarget = moving ? Math.sin(this.bobPhase) * bobAmount : 0;
     this.bobOffset = (this.bobOffset || 0) + (bobTarget - (this.bobOffset || 0)) * Math.min(1, dt * 12);
     this.camera.position.y = 1.62 + this.bobOffset;
-    const targetFov = moving && sprinting ? 76 : 70;
+    const baseFov = settings.fov || 70;
+    const targetFov = moving && sprinting && settings.headBob ? baseFov + 6 : baseFov;
     if (Math.abs(this.camera.fov - targetFov) > 0.01) {
       this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 4.5);
       this.camera.updateProjectionMatrix();
@@ -83996,6 +84477,357 @@ const vrHud = new VRHud(player, game, { debug: vrDebug });
 const vrSettings = new VRSettings(player, game);
 player.vrSettings = vrSettings;
 
+// ---------------------------------------------------------------------------
+//  Réglages du jeu (Échap) — préférences locales, aucun réseau
+// ---------------------------------------------------------------------------
+const SETTINGS_KEY = 'supermarchevr.settings.v1';
+const SETTINGS_DEFAULTS = Object.freeze({
+  showFps: false,
+  fpsLimit: 60,
+  adaptive: true,
+  renderScale: 1,
+  shadows: 'medium',
+  fov: 70,
+  headBob: true,
+  mouseSensitivity: 1,
+  invertY: false,
+  volume: 1,
+  muted: false,
+});
+
+function loadSettings() {
+  const out = { ...SETTINGS_DEFAULTS };
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    const data = raw ? JSON.parse(raw) : null;
+    if (!data || typeof data !== 'object') return out;
+    if (typeof data.showFps === 'boolean') out.showFps = data.showFps;
+    if ([0, 30, 60, 72, 90, 120, 144].includes(Number(data.fpsLimit))) {
+      out.fpsLimit = Number(data.fpsLimit);
+    }
+    if (typeof data.adaptive === 'boolean') out.adaptive = data.adaptive;
+    if (Number.isFinite(+data.renderScale)) {
+      out.renderScale = Math.min(1, Math.max(0.5, +data.renderScale));
+    }
+    if (['off', 'low', 'medium', 'high'].includes(data.shadows)) out.shadows = data.shadows;
+    if (Number.isFinite(+data.fov)) out.fov = Math.min(90, Math.max(60, +data.fov));
+    if (typeof data.headBob === 'boolean') out.headBob = data.headBob;
+    if (Number.isFinite(+data.mouseSensitivity)) {
+      out.mouseSensitivity = Math.min(2.5, Math.max(0.2, +data.mouseSensitivity));
+    }
+    if (typeof data.invertY === 'boolean') out.invertY = data.invertY;
+    if (Number.isFinite(+data.volume)) out.volume = Math.min(1, Math.max(0, +data.volume));
+    if (typeof data.muted === 'boolean') out.muted = data.muted;
+  } catch (err) {
+    /* stockage indisponible (navigation privée) : on garde les défauts */
+  }
+  return out;
+}
+
+const settings = loadSettings();
+let settingsOpen = false;
+let autoScale = 1;
+let appliedDpr = 0;
+
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch (err) {
+    /* pas de stockage : réglages valables pour la session */
+  }
+}
+
+const fpsEl = document.getElementById('fps');
+const settingsEl = document.getElementById('settings');
+const setEls = {
+  showFps: document.getElementById('set-showfps'),
+  fps: document.getElementById('set-fps'),
+  adaptive: document.getElementById('set-adaptive'),
+  scale: document.getElementById('set-scale'),
+  scaleValue: document.getElementById('set-scale-value'),
+  shadows: document.getElementById('set-shadows'),
+  fov: document.getElementById('set-fov'),
+  fovValue: document.getElementById('set-fov-value'),
+  headBob: document.getElementById('set-headbob'),
+  volume: document.getElementById('set-volume'),
+  volumeValue: document.getElementById('set-volume-value'),
+  muted: document.getElementById('set-muted'),
+  sens: document.getElementById('set-sens'),
+  sensValue: document.getElementById('set-sens-value'),
+  invertY: document.getElementById('set-inverty'),
+  close: document.getElementById('set-close'),
+  resume: document.getElementById('set-resume'),
+  reset: document.getElementById('set-reset'),
+};
+
+const SHADOW_SIZES = { low: 512, medium: 1024, high: 2048 };
+
+// Pixel ratio : on plafonne la densité de l'écran (les dalles 4K/Retina
+// multiplient sinon le nombre de pixels par 3 ou 4 pour rien) puis on
+// applique l'échelle de rendu choisie (ou calculée en mode adaptatif).
+function applyRenderScale() {
+  const base = Math.min(window.devicePixelRatio || 1, 1.5);
+  const scale = settings.adaptive ? autoScale : settings.renderScale;
+  const dpr = Math.max(0.5, Math.min(2, base * scale));
+  if (Math.abs(dpr - appliedDpr) < 0.01) {
+    updateScaleLabel();
+    return;
+  }
+  appliedDpr = dpr;
+  renderer.setPixelRatio(dpr);
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  updateScaleLabel();
+}
+
+function updateScaleLabel() {
+  if (!setEls.scaleValue) return;
+  const pct = Math.round((settings.adaptive ? autoScale : settings.renderScale) * 100);
+  setEls.scaleValue.textContent = settings.adaptive ? `Auto ${pct} %` : `${pct} %`;
+  if (setEls.scale) setEls.scale.disabled = settings.adaptive;
+}
+
+function applyShadowSettings() {
+  // En session VR les ombres sont coupées par sessionstart : on n'y touche pas.
+  if (renderer.xr.isPresenting) return;
+  const sun = game.refs && game.refs.sun;
+  renderer.shadowMap.enabled = settings.shadows !== 'off';
+  // Haute = carte régénérée chaque image ; les autres niveaux une image sur deux.
+  renderer.shadowMap.autoUpdate = settings.shadows === 'high';
+  const size = SHADOW_SIZES[settings.shadows] || 1024;
+  if (sun) {
+    if (sun.shadow.mapSize.x !== size) {
+      sun.shadow.mapSize.set(size, size);
+      if (sun.shadow.map) {
+        sun.shadow.map.dispose();
+        sun.shadow.map = null;
+      }
+    }
+    renderer.shadowMap.needsUpdate = true;
+  }
+}
+
+function applyFov() {
+  if (!player || player.isXR) return;
+  const fov = Math.min(90, Math.max(60, settings.fov));
+  if (Math.abs(player.camera.fov - fov) > 0.01) {
+    player.camera.fov = fov;
+    player.camera.updateProjectionMatrix();
+  }
+}
+
+function applyAudioSettings() {
+  audio.setVolume(settings.volume);
+  audio.setMuted(settings.muted);
+}
+
+function applyFpsVisibility() {
+  if (fpsEl) fpsEl.classList.toggle('show', !!settings.showFps);
+}
+
+function syncSettingsUI() {
+  if (!setEls.showFps) return;
+  setEls.showFps.checked = !!settings.showFps;
+  setEls.fps.value = String(settings.fpsLimit);
+  setEls.adaptive.checked = !!settings.adaptive;
+  setEls.scale.value = String(Math.round(settings.renderScale * 100));
+  setEls.shadows.value = settings.shadows;
+  setEls.fov.value = String(Math.round(settings.fov));
+  setEls.fovValue.textContent = `${Math.round(settings.fov)}°`;
+  setEls.headBob.checked = !!settings.headBob;
+  setEls.volume.value = String(Math.round(settings.volume * 100));
+  setEls.volumeValue.textContent = `${Math.round(settings.volume * 100)} %`;
+  setEls.muted.checked = !!settings.muted;
+  setEls.sens.value = String(Math.round(settings.mouseSensitivity * 100));
+  setEls.sensValue.textContent = `${Math.round(settings.mouseSensitivity * 100)} %`;
+  setEls.invertY.checked = !!settings.invertY;
+  updateScaleLabel();
+}
+
+function applyAllSettings() {
+  applyRenderScale();
+  applyShadowSettings();
+  applyFov();
+  applyAudioSettings();
+  applyFpsVisibility();
+  syncSettingsUI();
+}
+
+function openSettingsMenu() {
+  if (settingsOpen) return;
+  settingsOpen = true;
+  game.paused = true;
+  if (player.keys) player.keys.clear();
+  document.getElementById('pause-hint')?.classList.remove('show');
+  if (settingsEl) settingsEl.classList.add('open');
+  syncSettingsUI();
+}
+
+function closeSettingsMenu() {
+  if (!settingsOpen) return;
+  settingsOpen = false;
+  if (settingsEl) settingsEl.classList.remove('open');
+  game.paused = false;
+  // La souris n'est plus capturée : on invite à cliquer pour reprendre.
+  if (
+    player.started &&
+    !player.isXR &&
+    !player.dragLook &&
+    !player.pointerLocked
+  ) {
+    document.getElementById('pause-hint')?.classList.add('show');
+  }
+}
+
+function toggleSettingsMenu() {
+  if (settingsOpen) {
+    closeSettingsMenu();
+    return;
+  }
+  if (!player.started || player.isXR) return;
+  if (overlay && !overlay.classList.contains('hidden')) return;
+  // En construction, Échap annule d'abord la construction.
+  if (game.buildMode) {
+    game.toggleBuildMode(false);
+    return;
+  }
+  openSettingsMenu();
+}
+
+// Compteur FPS (optionnel) : moyenne sur ~0,5 s pour rester lisible.
+let fpsFrames = 0;
+let fpsTime = 0;
+
+function updateFpsMeter(dt) {
+  if (!settings.showFps) return;
+  fpsFrames += 1;
+  fpsTime += dt;
+  if (fpsTime < 0.5) return;
+  const fps = fpsFrames / Math.max(0.001, fpsTime);
+  const ms = 1000 / Math.max(0.001, fps);
+  let text = `${fps.toFixed(0)} FPS · ${ms.toFixed(1)} ms`;
+  text += `\n${renderer.info.render.calls} draw calls`;
+  if (settings.adaptive) text += ` · ${Math.round(autoScale * 100)} %`;
+  if (fpsEl) {
+    fpsEl.textContent = text;
+    fpsEl.classList.toggle('warn', fps < 50 && settings.fpsLimit !== 30);
+    fpsEl.classList.toggle('bad', fps < 32);
+  }
+  fpsFrames = 0;
+  fpsTime = 0;
+}
+
+// Qualité adaptative : on mesure le temps passé dans update + render (proxy
+// du coût CPU/GPU de soumission) et on ajuste l'échelle de rendu par paliers.
+const perfWindow = { work: 0, frames: 0, time: 0 };
+
+function updateAdaptive(dt, workMs) {
+  if (!settings.adaptive || renderer.xr.isPresenting) return;
+  if (game.paused) {
+    perfWindow.work = 0;
+    perfWindow.frames = 0;
+    perfWindow.time = 0;
+    return;
+  }
+  perfWindow.work += workMs;
+  perfWindow.frames += 1;
+  perfWindow.time += dt;
+  if (perfWindow.time < 1.2) return;
+  const avgWork = perfWindow.work / perfWindow.frames;
+  const avgDt = (perfWindow.time / perfWindow.frames) * 1000;
+  // On ne vise jamais plus vite que 60 Hz : demander 144 FPS sur un écran
+  // 60 Hz ne doit pas faire chuter la résolution sans fin.
+  const targetDt = settings.fpsLimit > 0 ? Math.max(1000 / settings.fpsLimit, 16.7) : 16.7;
+  let next = autoScale;
+  if (avgDt > targetDt * 1.3) next = Math.max(0.55, autoScale - 0.07);
+  else if (avgDt < targetDt * 1.05 && avgWork < 11) next = Math.min(1, autoScale + 0.04);
+  perfWindow.work = 0;
+  perfWindow.frames = 0;
+  perfWindow.time = 0;
+  if (Math.abs(next - autoScale) > 0.001) {
+    autoScale = next;
+    applyRenderScale();
+  }
+}
+
+// Câblage des contrôles du menu.
+function bindSettingsUI() {
+  if (!setEls.showFps) return;
+  setEls.showFps.addEventListener('change', () => {
+    settings.showFps = setEls.showFps.checked;
+    applyFpsVisibility();
+    saveSettings();
+  });
+  setEls.fps.addEventListener('change', () => {
+    settings.fpsLimit = Number(setEls.fps.value) || 0;
+    saveSettings();
+  });
+  setEls.adaptive.addEventListener('change', () => {
+    settings.adaptive = setEls.adaptive.checked;
+    if (!settings.adaptive) autoScale = 1;
+    applyRenderScale();
+    saveSettings();
+  });
+  setEls.scale.addEventListener('input', () => {
+    settings.renderScale = Math.min(1, Math.max(0.5, Number(setEls.scale.value) / 100));
+    if (settings.adaptive) {
+      settings.adaptive = false;
+      setEls.adaptive.checked = false;
+    }
+    applyRenderScale();
+    saveSettings();
+  });
+  setEls.shadows.addEventListener('change', () => {
+    settings.shadows = setEls.shadows.value;
+    applyShadowSettings();
+    saveSettings();
+  });
+  setEls.fov.addEventListener('input', () => {
+    settings.fov = Number(setEls.fov.value);
+    setEls.fovValue.textContent = `${Math.round(settings.fov)}°`;
+    applyFov();
+    saveSettings();
+  });
+  setEls.headBob.addEventListener('change', () => {
+    settings.headBob = setEls.headBob.checked;
+    saveSettings();
+  });
+  setEls.volume.addEventListener('input', () => {
+    settings.volume = Number(setEls.volume.value) / 100;
+    settings.muted = false;
+    setEls.muted.checked = false;
+    setEls.volumeValue.textContent = `${Math.round(settings.volume * 100)} %`;
+    audio.setVolume(settings.volume);
+    audio.setMuted(false);
+    saveSettings();
+  });
+  setEls.muted.addEventListener('change', () => {
+    settings.muted = setEls.muted.checked;
+    audio.setMuted(settings.muted);
+    saveSettings();
+  });
+  setEls.sens.addEventListener('input', () => {
+    settings.mouseSensitivity = Math.max(0.2, Math.min(2.5, Number(setEls.sens.value) / 100));
+    setEls.sensValue.textContent = `${Math.round(settings.mouseSensitivity * 100)} %`;
+    saveSettings();
+  });
+  setEls.invertY.addEventListener('change', () => {
+    settings.invertY = setEls.invertY.checked;
+    saveSettings();
+  });
+  setEls.reset.addEventListener('click', () => {
+    Object.assign(settings, SETTINGS_DEFAULTS);
+    autoScale = 1;
+    applyAllSettings();
+    saveSettings();
+    game.showToast('Réglages réinitialisés.', '#9fe7ff', 2000);
+  });
+  setEls.close.addEventListener('click', closeSettingsMenu);
+  setEls.resume.addEventListener('click', closeSettingsMenu);
+}
+
+bindSettingsUI();
+applyAllSettings();
+
 // Le jeu ne tourne pas tant que l'overlay de démarrage est affiché.
 game.paused = true;
 
@@ -84098,10 +84930,21 @@ renderer.domElement.addEventListener('click', () => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyM') {
+  if (e.code === 'Escape') {
+    // Priorité : fermer le menu → annuler la construction → ouvrir le menu.
+    if (player.isXR) return;
+    e.preventDefault();
+    toggleSettingsMenu();
+    return;
+  }
+  if (e.code === 'KeyM' && !settingsOpen) {
     audio.init();
-    audio.setMuted(!audio.muted);
-    game.showToast(audio.muted ? 'Son coupé.' : 'Son activé.', '#9fe7ff', 1800);
+    const next = !audio.muted;
+    settings.muted = next;
+    saveSettings();
+    audio.setMuted(next);
+    syncSettingsUI();
+    game.showToast(next ? 'Son coupé.' : 'Son activé.', '#9fe7ff', 1800);
   }
 });
 
@@ -84389,7 +85232,10 @@ renderer.xr.addEventListener('sessionstart', () => {
 
 renderer.xr.addEventListener('sessionend', () => {
   player.exitXR();
-  renderer.shadowMap.enabled = true;
+  // On rend les ombres selon le réglage choisi (et non systématiquement).
+  renderer.shadowMap.enabled = settings.shadows !== 'off';
+  renderer.shadowMap.autoUpdate = settings.shadows === 'high';
+  renderer.shadowMap.needsUpdate = true;
   overlay.classList.remove('hidden');
   playBtn.textContent = 'REPRENDRE';
   pauseHint.classList.remove('show');
@@ -84401,13 +85247,42 @@ renderer.xr.addEventListener('sessionend', () => {
 //  Boucle de jeu
 // ---------------------------------------------------------------------------
 const clock = new THREE.Clock();
+let lastRenderTime = 0;
+let shadowFrame = 0;
 
 renderer.setAnimationLoop(() => {
+  const now = performance.now();
+
+  // Limiteur de FPS (désactivé en VR : le compositeur du casque impose son
+  // propre rythme). En pause/menu, on descend à 20 images/s pour économiser.
+  let limit = renderer.xr.isPresenting ? 0 : settings.fpsLimit;
+  if (settingsOpen) limit = Math.min(limit || 20, 20);
+  if (limit > 0 && now - lastRenderTime < 1000 / limit - 0.7) return;
+  lastRenderTime = now;
+
   const dt = Math.min(clock.getDelta(), 0.05);
+  const workStart = performance.now();
+
   if (!game.paused) game.update(dt);
   vrHud.update(dt);
-  renderer.render(scene, camera);
 
+  // Ombres allégées : la carte n'est régénérée qu'une image sur deux (autoUpdate
+  // reste actif en qualité « Haute »). En pause, rien ne bouge : on n'y touche pas.
+  if (
+    !game.paused &&
+    !renderer.xr.isPresenting &&
+    settings.shadows !== 'off' &&
+    !renderer.shadowMap.autoUpdate
+  ) {
+    shadowFrame = (shadowFrame + 1) % 2;
+    renderer.shadowMap.needsUpdate = shadowFrame === 0;
+  }
+
+  renderer.render(scene, camera);
+  const workMs = performance.now() - workStart;
+
+  updateFpsMeter(dt);
+  updateAdaptive(dt, workMs);
   updateMoneyDisplay(dt);
   hudAccumulator += dt;
   if (hudAccumulator > 0.15) {

@@ -9,8 +9,8 @@
 > contraintes à respecter et les pièges connus. Tiens-le à jour après chaque
 > changement important (fonctionnalité, déploiement, commande).
 
-Dernière mise à jour : 2026-12-16 (branche `main`, bundle **1.4**). Voir §12
-pour l'historique.
+Dernière mise à jour : 2026-12-16 (branche `main`, bundle **1.4.1** — réglages
+Échap + optimisations). Voir §12 pour l'historique.
 
 ---
 
@@ -71,6 +71,15 @@ node -e "const fs=require('fs');const h=fs.readFileSync('index.html','utf8');con
 Test rapide : ouvrir `http://localhost:8000/?fast` → journées courtes,
 livraisons et clients accélérés. `?vrdebug` affiche en VR un HUD FPS / draw
 calls / triangles.
+
+Réglages PC (nouveau en 1.4.1) : **Échap** ouvre le menu de réglages
+(affichage des FPS, limite de FPS, qualité adaptative, échelle de rendu,
+ombres, FOV, head-bob, volume, muet, sensibilité souris, inversion Y,
+réinitialisation). Ils sont sauvegardés dans
+`localStorage['supermarchevr.settings.v1']` (préférences uniquement, aucun
+réseau). En mode construction, le premier Échap annule la construction, le
+second ouvre le menu. En VR, Échap est ignoré : le menu du casque reste le
+stick gauche cliqué.
 
 ---
 
@@ -171,6 +180,32 @@ couleurs THREE.Color) lisible en console pour vérifier l'heure.
 - `VRSettings` : panneau tête-verrouillée ouvert avec le **stick gauche
   cliqué** (haptique, main dominante, fovéation, recentrage, fermer).
 
+### Réglages PC et performances (1.4.1, dans le bundle)
+- **Menu Échap** : bloc JS `SETTINGS_KEY` / `SETTINGS_DEFAULTS` /
+  `loadSettings` / `applyAllSettings` placé après `VRSettings`, avant
+  `game.paused = true`. HTML `#settings` + CSS `.settings-card` près de
+  l'overlay ; compteur `#fps`.
+- `openSettingsMenu()` / `closeSettingsMenu()` / `toggleSettingsMenu()` :
+  le menu met `game.paused = true` et vide les touches. La perte de pointer
+  lock (Échap navigateur, alt-tab) **ouvre le menu** via `pointerlockchange`
+  dans `Player.setupDesktopInput` (sinon Échap ne serait jamais livré comme
+  keydown).
+- `applyRenderScale` : `devicePixelRatio` plafonné à **1,5** puis multiplié
+  par l'échelle (0,5–1,0 ou `autoScale` en mode adaptatif).
+  `applyShadowSettings` : `off/low/medium/high` → 0/512/1024/2048, et
+  `shadowMap.autoUpdate` vrai seulement en « Haute ».
+- `updateFpsMeter` / `updateAdaptive` : mesure image par image, l'adaptatif
+  vise `max(1000/limite, 16,7 ms)` et borne l'échelle à 55–100 %.
+- **Boucle** (`renderer.setAnimationLoop`) : limiteur de FPS depuis
+  `settings.fpsLimit` (ignoré en VR), 20 images/s max menu ouvert, ombres
+  régénérées une image sur deux hors « Haute », puis `game.update`,
+  `vrHud.update`, `renderer.render`, métriques.
+- **Fusion de géométries** : `buildMergedGeometry` / `mergeStaticMeshes` /
+  `mergeGroupMeshes` (avant `createCar`) regroupent les meshes d'un même
+  matériau. Le décor fixe de la ville (`cityBatch`) est fusionné en
+  coordonnées monde ; chaque voiture fusionne sa carrosserie/vitres/feux en
+  gardant les roues séparées (animées). ~80 draw calls gagnés.
+
 ---
 
 ## 6. Systèmes clés (où intervenir)
@@ -194,7 +229,8 @@ couleurs THREE.Color) lisible en console pour vérifier l'heure.
 
 ### Construction libre (`src/game.js`, `src/player.js`)
 - `B` (PC) ou terminal → `toggleBuildMode()`. Fantôme au sol, aimanté au pas de
-  `TUNING.buildStep = 0.5`. `R` = rotation 90°, `Échap` = quitter.
+  `TUNING.buildStep = 0.5`. `R` = rotation 90°, `Échap` = quitter la
+  construction (le Échap suivant ouvre le menu de réglages).
 - `validatePlacement(x, z, rot, ignoreShelf)` vérifie murs/porte/comptoir/autres
   gondoles/joueur. `buildPlaceHere()` débite `TUNING.shelfCost` (140) et installe.
 - Déplacer une gondole existante : viser → `startMoveShelf()` puis
@@ -293,7 +329,9 @@ apparition/disparition clients `spawnX`/`despawnX = ±33,5`,
 
 PC : `ZQSD`/`WASD`/flèches (Maj = courir), souris (ou clic+glisser),
 clic gauche = interagir/scanner/frapper, `E` prendre/lâcher, `F` lancer,
-`B` construire, `R` tourner, `Échap` quitter la construction, `O` panneau, `M` son.
+`B` construire, `R` tourner, `O` panneau, `M` son, `Échap` = annule la
+construction puis ouvre/ferme le **menu de réglages** (le jeu est en pause
+tant qu'il est ouvert).
 
 VR (**build 1.3 — Gorilla Tag**) : plus de déplacement aux sticks, le joueur
 n'a pas de jambes et son torse est posé au sol.
@@ -477,6 +515,19 @@ Fait et vérifié (navigateur, bundle déployé, sans erreur console) :
   plein jour, crépuscule (18:41) et nuit.
 - Simulation longue (5 000 pas ≈ 250 s, `?fast`) : aucune exception, fin de
   journée puis `nextDay()` OK (loyer déduit, compteurs remis à zéro).
+- **1.4.1 — réglages Échap + performances** (vérifié en navigateur) :
+  - menu complet (FPS, limite 30→144/illimité, qualité auto, échelle,
+    ombres, FOV, head-bob, volume/muet, sensibilité, inversion Y, reset) ;
+  - pause réelle : `game.time` n'avance plus menu ouvert, reprend à la
+    fermeture ; la perte de pointer lock ouvre le menu ;
+  - limiteur mesuré : 30 → 29,1 FPS, 60 → 57,1 FPS, illimité → ~51 FPS
+    (GPU logiciel de test) ; FPS/mes/draw calls affichés ;
+  - persistance `localStorage` vérifiée (volume, ombres, FPS, muet via `M`) ;
+  - ombres : `off` coupe la passe, tailles 512/1024/2048, `autoUpdate`
+    seulement en « Haute », VR non touchée ;
+  - fusion de géométries : ~448 draw calls à la porte (contre ~527 avant),
+    voitures/décor intacts (captures) ;
+  - fin de journée puis `nextDay()` rejoués avec la nouvelle boucle OK.
 
 À faire / pistes :
 - Tester ces correctifs sur un vrai casque (Quest 2/3, Rift S) — impossible en
@@ -539,3 +590,10 @@ Fait et vérifié (navigateur, bundle déployé, sans erreur console) :
   décor de quartier (immeubles, mobilier, 4 voitures avec passagers) et ciel
   jour/nuit animé branché sur l'heure du jeu ; `AGENTS.md` + `CREDITS.md` mis à
   jour, `index.html` recopié dans `dist/`.
+- (ce commit) — **1.4.1** : menu **Échap** (FPS, limiteur 30→144/illimité,
+  qualité adaptative, échelle de rendu, ombres, FOV, head-bob, volume/muet,
+  sensibilité, inversion Y, reset) avec pause et `localStorage` ; boucle
+  refondue (limiteur de FPS, ombres une image sur deux, compteur FPS/mes/draw
+  calls, mode 20 FPS menu ouvert) ; pixel ratio plafonné à 1,5 et adaptatif
+  55–100 % ; fusion de géométries du décor et des voitures (~80 draw calls) ;
+  audio avec volume réglable ; `index.html` recopié dans `dist/`.
