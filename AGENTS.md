@@ -9,8 +9,8 @@
 > contraintes à respecter et les pièges connus. Tiens-le à jour après chaque
 > changement important (fonctionnalité, déploiement, commande).
 
-Dernière mise à jour : 2026-12-15 (branche `main`, bundle 1.3). Voir §12 pour
-l'historique.
+Dernière mise à jour : 2026-12-16 (branche `main`, bundle **1.4**). Voir §12
+pour l'historique.
 
 ---
 
@@ -45,7 +45,9 @@ avec une version plus ancienne (sans gorilla, sans coups, sans réputation).
    `https://ixarx-nice.github.io/supermarkevr/`. (Le bundle actuel n'a plus
    aucune référence externe : Three.js et Cannon-es y sont inline.)
 3. **Aucune dépendance CDN** : Three.js r160 et Cannon-es 0.20.0 sont vendoriés
-   dans `vendor/` **et** inlinés dans le bundle servi.
+   dans `vendor/` **et** inlinés dans le bundle servi. Les **textures photo**
+   (1.4) sont elles aussi embarquées, en **data URI base64** dans
+   `PHOTO_TEX` : jamais d'URL distante, même pour une texture.
 4. **Ne pas relancer `npm run build:single`.** Le bundle `index.html` est la
    source de vérité : éditer directement le script inline, puis
    `node --check` sur le script extrait, puis copier vers
@@ -126,6 +128,28 @@ Repères dans le bundle : `class Hand`, `class Player`, `class Game`,
 Les classes VR (`VRHud`, `VRSettings`) sont placées **après** `Player` et
 **avant** la section rendu.
 
+Depuis la 1.4, deux blocs supplémentaires vivent **juste avant**
+`// ===== src/world.js =====` / `function buildWorld()` :
+
+- `const PHOTO_TEX = { floor, wall, wood, brick, sidewalk, road }` :
+  textures photo **encodées en data URI base64** (~1,1 Mo, fichier ≈ 3,1 Mo).
+  Aucune requête réseau : elles restent lisibles hors-ligne. Ne pas les
+  remplacer par des URL (contrainte §2.1/§2.3) ni les recompresser sans vérifier
+  le poids du bundle.
+- `photoImage` / `photoTexture` / `photoBump` : chargement unique par data URI
+  (`Map`), texture srgb, et **relief dérivé** de la même photo (`canvasBump`
+  limité à 512 px). `photoBump` remplit `bumpMap` de façon **asynchrone**
+  (`img.onload`) : c'est normal qu'un matériau n'ait pas encore de relief juste
+  après le démarrage.
+- `createSky` / `paintSky` / `SKY_STOPS` / `mixColor` : dôme de ciel texturé
+  (rayon 150), étoiles, sprites soleil/lune, dégradé interpolé selon l'heure.
+- `createCar` / `createSeatedPerson` / `makeFacadeSign` : ville décorative
+  (voitures avec passagers, enseignes des devantures).
+
+Repères utiles dans `Game` : `updateAtmosphere(dt)` (ciel, soleil, lampadaires,
+voitures, nuages/arbres/poussière) et `this.skyState` (`{ top, bot, sun, night }`,
+couleurs THREE.Color) lisible en console pour vérifier l'heure.
+
 | Élément | Rôle |
 | --- | --- |
 | `index.html` | **bundle complet déployé** : overlay de démarrage, HUD HTML, Three.js + Cannon + tout le jeu inline |
@@ -159,6 +183,13 @@ Les classes VR (`VRHud`, `VRSettings`) sont placées **après** `Player` et
 - Méthodes : `addDynamic`, `grab`, `release`, `syncHeld`, `pushAt`, `step`.
 - `game.updatePhysics(dt)` : pousse via les mains puis `physics.step(dt)`.
 - Test : `window.game.physics.dynamic` (chaque entrée a `.body`, `.mesh`, `.held`).
+- **Correctifs 1.4** : plafond statique (`ROOM.height + 0,2`), murs épaissis à
+  **0,4 m** avec poteaux d'angle et façade découpée (2 panneaux + linteau)
+  autour de la porte ; porte vitrée avec **corps mobile** (`game.doorBody`,
+  `setDoorPhysics(open)` : bloquante fermée, escamotée ouverte) ;
+  `PhysicsWorld.contain()` replace tout corps sorti des limites après chaque
+  pas (anti-tunneling) ; `game.spawnTestBox(...)` pour tester les lancers en
+  console.
 
 ### Construction libre (`src/game.js`, `src/player.js`)
 - `B` (PC) ou terminal → `toggleBuildMode()`. Fantôme au sol, aimanté au pas de
@@ -198,13 +229,48 @@ Les classes VR (`VRHud`, `VRSettings`) sont placées **après** `Player` et
 - Visages procéduraux détaillés (cheveux, lunettes, barbe), bras articulés,
   chaussures, panier ; clignement via `parts.eyes`.
 - Animation de marche + `game.resolveCircle` pour éviter les gondoles.
-- **Sortie fiable** : `exitPath()` garde son point final dans la largeur de la
-  porte (`exitX` borné à ±1,05 m) et `resolveCircle` ne renvoie jamais un client
-  déjà dehors vers l'intérieur. Un chien de garde recadre en plus tout client
-  bloqué sur le seuil au bout de 2 s. À 19:00, `customers.closeShop()` vide la
-  file et force les derniers clients à sortir (sinon « JOUR SUIVANT » restait
-  bloqué). Filet ultime : 20 s après `dayOver`, les clients restants sont
-  éjectés.
+- **Ils viennent de la ville (1.4)** : apparition en fondu à `±CITY.spawnX`
+  (33,5 m) sur le trottoir (`z = −14,1`), marche jusqu'à la porte, puis
+  gondoles / caisse. Sur le trottoir la vitesse est multipliée par
+  `CITY.outsidePace` (2,1) pour que le trajet reste court.
+- **Sortie vers la ville** : `exitPath()` mène au bout du trottoir
+  (`±CITY.despawnX`), puis `finishExit()` lance un **fondu** (`fadeState =
+  'out'`) ; `updateFade()` met `removeMe` quand l'opacité atteint 0 et le
+  manager retire le client. `applyFade()` parcourt le groupe et règle
+  `transparent/opacity/depthWrite` (matériaux propres à chaque client).
+- Voleur non payé : `scanExit()` au portique l'expose, puis dès qu'il passe la
+  porte (`z < ROOM.minZ − 0,6`) il est compté `escaped` (`onThiefEscape`), même
+  s'il finit de marcher.
+- **Sortie fiable** : `exitPath()` garde son point de passage dans la largeur
+  de la porte (`exitX` borné à ±1,05 m) et `resolveCircle` ne renvoie jamais un
+  client déjà dehors vers l'intérieur. Chien de garde si un client « marche »
+  sur place 2 s sur le seuil (il reprend sa route vers le bout de la rue).
+- À 19:00, `customers.closeShop()` vide la file et fait sortir tout le monde.
+  `canNextDay()` ne regarde que `customers.insideCount()` (clients encore dans
+  le magasin) : les marcheurs du trottoir ne bloquent plus « JOUR SUIVANT ».
+  Filet ultime : 60 s après `dayOver`, ceux qui sont encore **dedans** sont
+  éjectés (fondu).
+
+### Ville, extérieur et ciel (1.4)
+- **Le joueur peut sortir** : `resolveCircle(pos, radius, { allowDoor })`
+  accepte `CITY.walkMinX..walkMaxX` et `z ≥ CITY.minZ` quand `allowOutside`
+  (joueur et clients) ; la porte s'ouvre automatiquement à `CITY.doorRadius`
+  (3,6 m) via `updateDoors(dt)`. Retour obligatoire par la porte.
+- **Décor** : trottoir + trottoir d'en face, bordures, passage piéton, route
+  marquée, 6 immeubles en brique (fenêtres en `InstancedMesh`, vitrines,
+  auvents, enseignes `makeFacadeSign`), 4 lampadaires, bancs, poubelles,
+  borne d'incendie, **4 voitures** qui bouclent (`refs.cars`, même vitesse par
+  voie pour garder l'espacement) avec conducteur + passager assis. Aucune
+  collision : c'est purement décoratif.
+- **Ciel jour/nuit** : `createSky` (dôme rayon 150 + étoiles + sprites
+  soleil/lune) et `paintSky(refs.sky, frac)` interpolent `SKY_STOPS` selon
+  `dayTime / TUNING.daySeconds`. `updateAtmosphere(dt)` déplace le soleil sur
+  un arc (`sin^1.6`), aligne brouillard et fond sur l'horizon, allume
+  lampadaires et phares après ~62 % de la journée, fait rouler les voitures et
+  anime nuages/arbres/poussière. Coût : le ciel n'est repeint que toutes les
+  ~0,2 s ou quand l'heure change visiblement.
+- `camera.far = 180` pour voir les immeubles et le dôme. Le brouillard reste
+  à 32–78 m : ne pas l'éloigner sans mesurer (le Quest paye chaque draw call).
 
 ---
 
@@ -215,6 +281,10 @@ Valeurs actuelles notables : `startMoney 200`, `rent 60`, `shelfCost 140`,
 `priceFairness 1.7`, `scannerZ −9.9`, `scannerStun 0.85`, `buildStep 0.5`,
 `securityBonus 12`, `crateMass 3.2`, `SHELF.capacity 12`.
 Géométrie : `ROOM` ±9 × ±12, murs H 4.4 ; spawn joueur `(0.4, 10.1)`.
+Ville (`CITY`) : limites joueur `walkMinX/walkMaxX = ±34`, profondeur
+`minZ = −29`, trottoir `sidewalkZ = −14,1`, route `roadZ = −20,8`,
+apparition/disparition clients `spawnX`/`despawnX = ±33,5`,
+`outsidePace = 2,1`, `doorRadius = 3,6` (ouverture auto de la porte).
 
 ---
 
@@ -380,6 +450,33 @@ Fait et vérifié (navigateur, bundle déployé, sans erreur console) :
   animations, compteur) : aucune erreur console, ~15-25 ms/image sur la machine
   de test (GPU logiciel), ombres comprises.
 
+- **Correctifs 1.4 (2026-12-15)** :
+  - plafond physique (`ROOM.height + 0,2`) : les objets lancés vers le haut
+    rebondissent au lieu de traverser ;
+  - murs épaissis à **0,4 m**, poteaux d'angle, façade découpée autour de la
+    porte (2 panneaux + linteau) ; plus de tunneling aux coins ;
+  - objets de test au sol supprimés (`spawnLooseObjects` retiré) ;
+  - `PhysicsWorld.contain()` : filet anti-tunneling après chaque pas ;
+  - porte vitrée avec corps physique mobile (bloquante fermée, escamotée
+    ouverte) ; ouverture auto à l'approche du joueur ;
+  - `resolveCircle` étendu à l'extérieur (`CITY`) : le joueur peut sortir et
+    marcher dans la rue, retour uniquement par la porte ;
+  - `game.spawnTestBox(...)` : outil de test pour les lancers (console).
+- **Clients venus de la ville (1.4)** : apparition en fondu au bout du trottoir
+  (`±33,5 m`), entrée par la porte, sortie par la porte puis marche jusqu'à la
+  limite de la ville et **fondu** (`removeMe` à opacité 0). Vérifié en
+  simulation : entrée ~15 s, sortie du magasin ~16 s, retrait total ~28 s ;
+  `canNextDay()` passe à `true` même avec 6 marcheurs encore dehors.
+- **Textures photo (1.4)** : Poly Haven CC0 intégrées en data URI (sol, murs,
+  bois, briques, trottoir, route) + relief dérivé. Bundle ≈ 3,1 Mo ;
+  démarrage sans erreur console, ~49 textures GPU, ~527 draw calls avec la ville.
+- **Ville + ciel (1.4)** : rue, trottoirs, passages piétons, 6 immeubles,
+  mobilier urbain, 4 voitures avec passagers ; ciel qui évolue de 9:00 à 19:00
+  (soleil, étoiles, brouillard, lampadaires et phares). Vérifié en captures :
+  plein jour, crépuscule (18:41) et nuit.
+- Simulation longue (5 000 pas ≈ 250 s, `?fast`) : aucune exception, fin de
+  journée puis `nextDay()` OK (loyer déduit, compteurs remis à zéro).
+
 À faire / pistes :
 - Tester ces correctifs sur un vrai casque (Quest 2/3, Rift S) — impossible en
   automatisation ; l'émulateur IWER ne reflète ni les performances ni le
@@ -434,3 +531,10 @@ Fait et vérifié (navigateur, bundle déployé, sans erreur console) :
   respiration/inclinaison/regard des clients (`parts.torso`), compteur
   d'argent animé et vignette CSS.
 - Release **v1.3.0** publiée avec le bundle à jour (téléchargement direct).
+- (ce commit) — **1.4** : physique fiabilisée (plafond, murs 0,4 m, façade
+  autour de la porte, `contain()`), porte vitrée physique avec ouverture auto,
+  sortie du joueur dans la rue (`CITY`), clients venus de la ville avec fondu
+  d'apparition/disparition, textures photo Poly Haven en data URI (+ relief),
+  décor de quartier (immeubles, mobilier, 4 voitures avec passagers) et ciel
+  jour/nuit animé branché sur l'heure du jeu ; `AGENTS.md` + `CREDITS.md` mis à
+  jour, `index.html` recopié dans `dist/`.
