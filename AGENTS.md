@@ -9,7 +9,8 @@
 > contraintes à respecter et les pièges connus. Tiens-le à jour après chaque
 > changement important (fonctionnalité, déploiement, commande).
 
-Dernière mise à jour : 2026-12-10 (branche `main`). Voir §12 pour l'historique.
+Dernière mise à jour : 2026-12-15 (branche `main`, bundle 1.3). Voir §12 pour
+l'historique.
 
 ---
 
@@ -88,12 +89,12 @@ calls / triangles.
   Pour forcer un rafraîchissement immédiat, ouvrir l'URL avec un paramètre
   (`…/supermarkevr/?v=1`). Un simple `Ctrl+Shift+R` fonctionne aussi.
 - La VR exige un **contexte sécurisé** : HTTPS (Pages) ou `localhost`.
-- **⚠️ Source de vérité (2026-12-10)** : `index.html` **et**
-  `dist/supermarche-vr.html` sont le bundle mono-fichier « 1.2 » (standalone,
+- **⚠️ Source de vérité (2026-12-15)** : `index.html` **et**
+  `dist/supermarche-vr.html` sont le bundle mono-fichier « 1.3 » (standalone,
   aucune référence externe), avec les correctifs VR suivants appliqués
   directement dans le bundle :
-  - sticks fonctionnels (déplacement lisse + rotation réglable) ;
-  - trois modes de locomotion (gorilla + sticks / sticks / gorilla) ;
+  - **Gorilla Tag** : sticks désactivés (ni déplacement ni rotation), corps sans
+    jambes posé au sol, déplacement uniquement à la poussée des mains ;
   - menu de réglages VR (stick gauche cliqué) et HUD/toasts flottants ;
   - coup de poing conditionné à un vrai geste, objet visé prioritaire ;
   - poussée des mains désactivée près du sol et en escalade ;
@@ -135,14 +136,14 @@ Les classes VR (`VRHud`, `VRSettings`) sont placées **après** `Player` et
 | `vendor/` | Three.js et Cannon-es vendoriés (non utilisés par le bundle) |
 
 ### Couche VR (dans le bundle)
-- `Player` : locomotion gorilla + sticks, raycast, hover, grab/throw,
-  construction, réglages (`locomotion`, `turnAngle`, `haptics`,
-  `dominantHand`, `foveation`, `xrFloorY`, `xrReferenceType`).
+- `Player` : locomotion **Gorilla Tag uniquement** (les sticks ne déplacent plus
+  ni ne tournent), corps visible sans jambes posé au sol, raycast, hover,
+  grab/throw, construction, réglages (`haptics`, `dominantHand`, `foveation`,
+  `xrFloorY`, `xrReferenceType`).
 - `VRHud` : HUD attaché à la caméra (argent, jour/heure, file, voleurs,
   réputation, objectif) + toasts flottants ; mode `?vrdebug` (FPS, draw calls).
 - `VRSettings` : panneau tête-verrouillée ouvert avec le **stick gauche
-  cliqué** (locomotion, rotation, haptique, main dominante, fovéation,
-  recentrage, fermer).
+  cliqué** (haptique, main dominante, fovéation, recentrage, fermer).
 
 ---
 
@@ -222,22 +223,22 @@ PC : `ZQSD`/`WASD`/flèches (Maj = courir), souris (ou clic+glisser),
 clic gauche = interagir/scanner/frapper, `E` prendre/lâcher, `F` lancer,
 `B` construire, `R` tourner, `Échap` quitter la construction, `O` panneau, `M` son.
 
-VR (**build 1.2**) : deux façons de se déplacer, réglables dans le menu
-(stick gauche cliqué) :
-- **sticks** : stick gauche = marcher (relatif au regard), stick droit =
-  tourner par crans (30°/45°/90°) ou en fluide ; mode assis possible ;
+VR (**build 1.3 — Gorilla Tag**) : plus de déplacement aux sticks, le joueur
+n'a pas de jambes et son torse est posé au sol.
 - **gorilla** : baissez les mains vers le sol et poussez pour avancer — l'élan
-  continue un peu après avoir lâché. **Murs et meubles se grimpent** en posant
-  les mains sur une paroi (le mobilier bas est ignoré au-dessus de 0,5 m) ; un
-  **geste rapide vers le bas** déclenche un petit saut.
+  continue un peu après avoir lâché. Tournez avec votre corps (les sticks ne
+  tournent plus). **Murs et meubles se grimpent** en posant les mains sur une
+  paroi (le mobilier bas est ignoré au-dessus de 0,5 m) ; un **geste rapide vers
+  le bas** déclenche un petit saut. Le torse (`makeGorillaBody`) reste planté au
+  sol, suit la tête et se balance légèrement quand on pousse.
 Gâchette = interagir / placer / reposer un produit. Frapper un client (et lui
 voler son portefeuille) exige un **vrai geste rapide** (`punchMinSpeed`) et
 l'objet visé est toujours traité en priorité. Poignée = prendre / lancer (dans
 la direction de la main). Boutons A/X et B/Y : construction, enseigne, rotation,
 suppression. Le **terminal** permet de choisir gondoles, mobilier et
 décorations, puis de les placer, les tourner ou les supprimer.
-Le menu VR (stick gauche cliqué) règle : déplacement, rotation, haptique, main
-dominante, fovéation, recentrage. HUD + toasts flottants devant la vue en VR.
+Le menu VR (stick gauche cliqué) règle : haptique, main dominante, fovéation,
+recentrage. HUD + toasts flottants devant la vue en VR.
 Le PC garde les contrôles classiques ci-dessus (aucune locomotion gorilla).
 
 ---
@@ -345,9 +346,18 @@ Fait et vérifié (navigateur, bundle déployé, sans erreur console) :
   - escalade : collision « elevated » (mobilier bas ignoré au-dessus de 0,5 m),
     `gorillaClimbMax = 3,2` ; `camera.near/far = 0,08/90` ;
   - pause : `game.paused` vrai hors overlay / hors session.
+- **Mode Gorilla Tag (2026-12-15)** :
+  - sticks désactivés : `updateXR` n'appelle plus `updateStickLocomotion` et ne
+    tourne plus le joueur (rotation physique) ; `locomotion = 'gorilla'` ;
+  - corps visible `makeGorillaBody()` : torse sans jambes posé au sol, suit la
+    tête (`updateBodyPose`), visible seulement en session VR ;
+  - `gorillaContactY` abaissé à 0,85 m pour pousser au sol ;
+  - menu `VRSettings` réduit à haptique / main dominante / fovéation /
+    recentrage ; textes de l'overlay et toasts d'entrée mis à jour.
 - Vérifié en navigateur (localhost, `?vrdebug`) : aucune erreur console, HUD
-  VR dessiné, menu et réglages fonctionnels (locomotion, rotation, haptique,
-  main dominante, fovéation). VR réelle validée plus tôt dans l'émulateur IWER.
+  VR dessiné, menu et réglages fonctionnels (haptique, main dominante,
+  fovéation, recentrage), corps VR rendu correctement. VR réelle non testable
+  en automatisation.
 
 À faire / pistes :
 - Tester ces correctifs sur un vrai casque (Quest 2/3, Rift S) — impossible en
@@ -390,3 +400,8 @@ Fait et vérifié (navigateur, bundle déployé, sans erreur console) :
   `forceRelease` complet, occlusion murs/comptoir, escalade au-dessus des
   gondoles, pose conservée à l'entrée/sortie VR, pause hors session,
   `camera.near/far` réduits ; `AGENTS.md` réécrit (bundle = source de vérité).
+- (ce commit) — **1.3 Gorilla Tag** : sticks désactivés en VR (ni déplacement
+  ni rotation), `locomotion = 'gorilla'`, corps visible sans jambes posé au sol
+  (`makeGorillaBody` + `updateBodyPose`), contact des mains abaissé à 0,85 m,
+  menu VR réduit (haptique / main dominante / fovéation / recentrage), textes
+  de l'overlay et toasts mis à jour ; `index.html` recopié dans `dist/`.

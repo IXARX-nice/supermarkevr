@@ -663,7 +663,7 @@ button.secondary:hover {
           </div>
           <div>
             <h3>VR (Quest / PC VR)</h3>
-            <p>Déplacement « gorilla » : pas de jambes, baissez les mains vers le sol et poussez pour avancer (l’élan continue un peu quand vous lâchez). <b>Murs et meubles se grimpent</b> en plaçant les mains sur une paroi ; un <b>geste rapide vers le bas</b> déclenche un petit saut. Stick droit = tourner par crans. Gâchette = interagir / placer / reposer un produit, ou <b>frapper un client</b> pour lui voler son portefeuille (attention à la réputation). Poignée = prendre et lancer. Le terminal permet de choisir gondoles, mobilier et décorations, de les placer, les tourner ou les supprimer.</p>
+            <p><b>Gorilla Tag</b> : pas de jambes, un torse posé au sol, et les sticks ne servent plus à avancer ni à tourner. Baissez les mains vers le sol et poussez pour vous déplacer (l’élan continue un peu quand vous lâchez). Tournez avec votre corps. <b>Murs et meubles se grimpent</b> en plaçant les mains sur une paroi ; un <b>geste rapide vers le bas</b> déclenche un petit saut. Gâchette = interagir / placer / reposer un produit, ou <b>frapper un client</b> pour lui voler son portefeuille (attention à la réputation). Poignée = prendre et lancer. Le menu (stick gauche cliqué) règle haptique, main dominante, fovéation et recentrage.</p>
           </div>
         </div>
 
@@ -67600,8 +67600,9 @@ const TUNING = {
   promoBoost: 1.9, // multiplicateur de demande sur le produit en promo
   repStart: 3.2,
   tipWindow: 30, // secondes pour obtenir un pourboire
-  // Locomotion « gorilla » en VR : les mains poussent le sol.
-  gorillaContactY: 0.95, // hauteur max sous laquelle une main touche le sol
+  // Locomotion « gorilla » (Gorilla Tag) en VR : les mains poussent le sol.
+  // Les sticks ne déplacent plus le joueur : seule la poussée des mains compte.
+  gorillaContactY: 0.85, // hauteur max sous laquelle une main touche le sol
   gorillaReach: 0.55, // la main doit être au moins à 55 cm sous les yeux
   gorillaPush: 0.92, // part du mouvement de main transmise au corps
   gorillaCoast: 0.55, // inertie conservée après avoir lâché le sol
@@ -75590,8 +75591,9 @@ class Player {
     this.turnArmed = true;
     this.grabs = new Map();
 
-    // Réglages VR (modifiables dans le menu des deux sticks cliqués).
-    this.locomotion = 'both'; // 'gorilla' | 'stick' | 'both'
+    // Réglages VR (menu : stick gauche cliqué).
+    // Gorilla Tag : déplacement uniquement en poussant le sol avec les mains.
+    this.locomotion = 'gorilla'; // plus de sticks (confort) : gorilla seul
     this.turnAngle = Math.PI / 6; // 30°
     this.haptics = true;
     this.dominantHand = 'right';
@@ -75622,6 +75624,27 @@ class Player {
     this.rig.add(camera);
     camera.position.set(0, 1.62, 0);
     camera.rotation.order = 'YXZ';
+
+    // Corps « gorilla » visible en VR : un torse sans jambes, planté au sol.
+    // Il n'apparaît qu'en session immersive (voir enterXR/exitXR).
+    this.body = makeGorillaBody();
+    this.body.visible = false;
+    this.rig.add(this.body);
+
+    // Bras extensibles : ils relient le torse aux mains (style Gorilla Tag).
+    const armMat = new THREE.MeshStandardMaterial({ color: '#2b2a31', roughness: 0.96, metalness: 0.02 });
+    this.bodyArms = [];
+    for (let i = 0; i < 2; i++) {
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 1, 4, 8), armMat);
+      arm.castShadow = true;
+      arm.visible = false;
+      this.rig.add(arm);
+      this.bodyArms.push(arm);
+    }
+    this._armTmp = new THREE.Vector3();
+    this._armStart = new THREE.Vector3();
+    this._armDir = new THREE.Vector3();
+    this._armUp = new THREE.Vector3(0, 1, 0);
 
     this.desktopHandObject = new THREE.Group();
     this.desktopHandObject.position.set(0.24, -0.2, -0.45);
@@ -75865,6 +75888,7 @@ class Player {
     this.hands = this.xrHands;
     this.forceRelease();
     this.desktopHandObject.visible = false;
+    if (this.body) this.body.visible = true;
     this.camera.position.set(0, 0, 0);
     this.camera.rotation.set(0, 0, 0);
     if (first) {
@@ -75878,9 +75902,9 @@ class Player {
     this.audio.init();
     this.resetGorillaTracking();
     this.game.showToast(
-      'VR : sticks = marcher/tourner · mains au sol = gorilla · gâchette = agir · poignée = prendre.',
+      'VR GORILLA : mains au sol pour pousser et avancer · sticks désactivés · tournez avec le corps · gâchette = agir · poignée = prendre.',
       '#9fe7ff',
-      9000,
+      10000,
     );
   }
 
@@ -75890,6 +75914,7 @@ class Player {
     this.hands = [this.desktopHand];
     this.forceRelease();
     this.desktopHandObject.visible = true;
+    if (this.body) this.body.visible = false;
     this.camera.position.set(0, 1.62, 0);
     this.camera.rotation.set(0, 0, 0);
     // On conserve la position et l'orientation : pas de téléportation au spawn.
@@ -75946,6 +75971,7 @@ class Player {
     this.snapCooldown = Math.max(0, this.snapCooldown - dt);
     if (this.isXR) this.updateXR(dt);
     else this.updateDesktop(dt);
+    this.updateBodyPose(dt);
     this.updateGrab(dt);
     this.updateHover();
   }
@@ -75962,6 +75988,63 @@ class Player {
       move.normalize().multiplyScalar(speed * dt);
       this.rig.position.add(move);
       this.collide(this.rig.position);
+    }
+  }
+
+  // Corps visible en VR : torse sans jambes, posé au sol. Il suit doucement la
+  // tête dans le plan horizontal et se balance un peu quand on pousse fort.
+  updateBodyPose(dt) {
+    if (!this.body || !this.body.visible || !this.isXR) {
+      if (this.bodyArms) for (const arm of this.bodyArms) arm.visible = false;
+      return;
+    }
+    const k = 1 - Math.exp(-9 * dt);
+    this.body.position.x += (this.camera.position.x * 0.55 - this.body.position.x) * k;
+    this.body.position.z += (this.camera.position.z * 0.55 + 0.12 - this.body.position.z) * k;
+    // La base du corps reste collée au sol du jeu (rien sous les "hanches").
+    this.body.position.y = -this.xrFloorY;
+    // Le torse suit aussi la direction du regard, avec un léger retard.
+    const targetYaw = this.camera.rotation.y;
+    let dyaw = targetYaw - this.body.rotation.y;
+    dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+    this.body.rotation.y += dyaw * k;
+    const speed = Math.hypot(this.gorillaVel.x, this.gorillaVel.z);
+    const lean = Math.min(1, speed / TUNING.gorillaMaxSpeed);
+    const t = this.game.time || 0;
+    this.body.rotation.x = Math.sin(t * 9) * 0.05 * lean;
+    this.body.rotation.z = Math.sin(t * 7.5) * 0.035 * lean;
+    this.updateBodyArms();
+  }
+
+  // Bras extensibles entre les épaules du torse et les mains.
+  updateBodyArms() {
+    if (!this.bodyArms) return;
+    const start = this._armStart;
+    const dir = this._armDir;
+    const tmp = this._armTmp;
+    for (let i = 0; i < this.bodyArms.length; i++) {
+      const mesh = this.bodyArms[i];
+      const hand = this.xrHands[i];
+      if (!hand || !hand.gripObject) {
+        mesh.visible = false;
+        continue;
+      }
+      hand.gripObject.getWorldPosition(tmp);
+      this.rig.worldToLocal(tmp);
+      const side = hand.index === 0 ? -1 : 1;
+      start.set(side * 0.24, 0.58, 0.02);
+      dir.copy(tmp).sub(start);
+      const len = dir.length();
+      if (len < 0.08) {
+        mesh.visible = false;
+        continue;
+      }
+      mesh.visible = true;
+      mesh.position.copy(start).addScaledVector(dir, 0.5);
+      // La capsule mesure déjà 2×0,06 m : on retire cette longueur.
+      mesh.scale.set(1, Math.max(0.12, len - 0.12), 1);
+      dir.multiplyScalar(1 / len);
+      mesh.quaternion.setFromUnitVectors(this._armUp, dir);
     }
   }
 
@@ -76076,33 +76159,13 @@ class Player {
 
     const menuOpen = !!this.vrSettings?.isOpen;
 
-    // Rotation : soit fluide (turnAngle = 0), soit par crans. Un cran par
-    // poussée de stick : il faut revenir au neutre avant de tourner à nouveau.
-    if (!menuOpen && this.turnAngle === 0) {
-      if (Math.abs(turn) > 0.2) {
-        this.snapTurn(-turn * 1.8 * dt);
-      }
-      this.turnArmed = true;
-    } else if (!menuOpen && Math.abs(turn) > 0.7) {
-      if (this.turnArmed && this.snapCooldown <= 0) {
-        this.snapTurn(turn > 0 ? -this.turnAngle : this.turnAngle);
-        this.snapCooldown = 0.35;
-        this.turnArmed = false;
-      }
-    } else if (Math.abs(turn) < 0.3) {
-      this.turnArmed = true;
-    }
-
-    // Déplacement lisse aux sticks (confort / mode assis). Le gorilla reste
-    // disponible en parallèle selon le réglage.
-    if (!menuOpen && this.locomotion !== 'gorilla') {
-      this.updateStickLocomotion(dt, moveX, moveY);
-    } else if (menuOpen) {
+    // GORILLA TAG : les sticks ne déplacent plus et ne tournent plus le joueur.
+    // On avance uniquement en poussant le sol avec les mains, et on tourne
+    // avec son corps. Le menu (stick gauche cliqué) met le jeu en pause.
+    if (menuOpen) {
       this.gorillaVel.set(0, 0, 0);
-    }
-
-    if (!menuOpen && this.locomotion !== 'stick') {
-      // Déplacement « gorilla » : pas de jambes, on pousse le sol avec les mains.
+    } else {
+      // Pas de jambes : le corps est posé au sol et les mains le propulsent.
       this.updateGorillaLocomotion(dt);
     }
   }
@@ -76690,6 +76753,40 @@ function makeControllerModel() {
 }
 
 // ---------------------------------------------------------------------------
+//  Corps « gorilla » : torse sans jambes, posé au sol (visible en VR)
+// ---------------------------------------------------------------------------
+function makeGorillaBody() {
+  const g = new THREE.Group();
+  const fur = new THREE.MeshStandardMaterial({ color: '#2b2a31', roughness: 0.96, metalness: 0.02 });
+  const furLight = new THREE.MeshStandardMaterial({ color: '#3a3841', roughness: 0.94, metalness: 0.02 });
+
+  // Torse bas : forme arrondie dont la base touche le sol (aucune jambe).
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.27, 18, 14), fur);
+  chest.position.y = 0.28;
+  chest.scale.set(1.06, 1.02, 0.76);
+  g.add(chest);
+
+  // Épaules, pour lire le volume quand on baisse les yeux.
+  for (const side of [-1, 1]) {
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 11), furLight);
+    shoulder.position.set(side * 0.22, 0.5, 0.02);
+    shoulder.scale.set(1, 0.82, 0.9);
+    g.add(shoulder);
+  }
+
+  // Relief dorsal (le torse est légèrement décalé derrière la tête).
+  const back = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), furLight);
+  back.position.set(0, 0.44, 0.14);
+  back.scale.set(1.15, 0.85, 0.6);
+  g.add(back);
+
+  g.traverse((o) => {
+    if (o.isMesh) o.castShadow = true;
+  });
+  return g;
+}
+
+// ---------------------------------------------------------------------------
 //  Bras de gorille (poing + avant-bras) attaché aux manettes XR
 // ---------------------------------------------------------------------------
 function makeGorillaArm(left = false) {
@@ -76953,16 +77050,19 @@ class VRSettings {
       align: 'right',
       bold: false,
     });
+    panel.text('GORILLA TAG — mains au sol pour avancer · sticks désactivés', 40, 86, {
+      size: 20,
+      color: UI.muted,
+      bold: false,
+    });
 
     const rows = [
-      ['Déplacement', this.locomotionLabel(), () => player.cycleLocomotion()],
-      ['Rotation', this.turnLabel(), () => player.cycleTurnAngle()],
       ['Haptique', player.haptics ? 'OUI' : 'NON', () => player.toggleHaptics()],
       ['Main dominante', player.dominantHand === 'right' ? 'DROITE' : 'GAUCHE', () => player.swapDominantHand()],
       ['Fovéation', String(player.foveation ?? 0.5), () => player.cycleFoveation()],
       ['Position', 'RECENTRER', () => player.recenterXR()],
     ];
-    let y = 96;
+    let y = 124;
     for (const [label, value, onClick] of rows) {
       panel.text(label.toUpperCase(), 44, y + 28, { size: 24, color: UI.muted });
       panel.button({
