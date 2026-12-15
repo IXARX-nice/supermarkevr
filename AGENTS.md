@@ -291,6 +291,10 @@ Le PC garde les contrôles classiques ci-dessus (aucune locomotion gorilla).
 - Ajouter un panneau tête-verrouillée ⇒ le déclarer via `game.panels` et
   `game.addTarget(mesh)` quand il est visible, sinon le survol reste collé.
 - Les caisses ont leur origine **au centre** (indispensable pour Cannon).
+- Ombres : rendu **PC uniquement**. Elles sont désactivées dans
+  `sessionstart` et réactivées dans `sessionend` ; ne pas les rallumer pendant
+  une session VR sans mesurer sur le casque. Les objets créés après le
+  démarrage doivent passer par `enableMeshShadows()` pour projeter une ombre.
 - Ne pas mettre de `fetch`/WebSocket dans le jeu, même pour du « debug ».
 - Tokens : écrire un PAT dans un fichier temporaire **hors du dépôt** (ex.
   `/tmp/opencode/gh_token`), l'utiliser via un credential helper `store`, puis
@@ -354,10 +358,26 @@ Fait et vérifié (navigateur, bundle déployé, sans erreur console) :
   - `gorillaContactY` abaissé à 0,85 m pour pousser au sol ;
   - menu `VRSettings` réduit à haptique / main dominante / fovéation /
     recentrage ; textes de l'overlay et toasts d'entrée mis à jour.
+- **Passe graphismes/animations (2026-12-15)** :
+  - textures : `canvasBump()` dérive une carte de relief des canvases existantes
+    (`bumpMap` sur sol, murs, bois) ;
+  - `applyEnvironment()` : PMREM généré depuis un dégradé, `envMapIntensity`
+    réglé sur les matériaux métal/verre/bois ;
+  - ombres `PCFSoftShadowMap` pilotées par le soleil, acteurs marqués via
+    `enableMeshShadows()` (gondoles, produits, caisses, clients) ; **coupées en
+    session VR** (`sessionstart`) et réactivées à la sortie ;
+  - `updateAtmosphere()` anime nuages, arbres, poussière (`refs.dust`) et halos
+    des néons (`refs.glows`) en plus de l'éclairage crépusculaire ;
+  - PC : head-bob + FOV qui s'ouvre en courant (`updateDesktop`) ;
+  - clients : respiration et inclinaison du torse, tête qui balaye les rayons
+    (`parts.torso` / `parts.hips`), réinitialisés par `endRagdoll()` ;
+  - HUD : compteur d'argent interpolé + rebond CSS, vignette `#vignette`.
 - Vérifié en navigateur (localhost, `?vrdebug`) : aucune erreur console, HUD
   VR dessiné, menu et réglages fonctionnels (haptique, main dominante,
   fovéation, recentrage), corps VR rendu correctement. VR réelle non testable
-  en automatisation.
+  en automatisation. Passe graphismes vérifiée en direct (relief, ombres,
+  animations, compteur) : aucune erreur console, ~15-25 ms/image sur la machine
+  de test (GPU logiciel), ombres comprises.
 
 À faire / pistes :
 - Tester ces correctifs sur un vrai casque (Quest 2/3, Rift S) — impossible en
@@ -405,3 +425,10 @@ Fait et vérifié (navigateur, bundle déployé, sans erreur console) :
   (`makeGorillaBody` + `updateBodyPose`), contact des mains abaissé à 0,85 m,
   menu VR réduit (haptique / main dominante / fovéation / recentrage), textes
   de l'overlay et toasts mis à jour ; `index.html` recopié dans `dist/`.
+- (ce commit) — **passe graphismes/animations** : bump maps procédurales
+  (`canvasBump`) sur sol/murs/bois, environnement réfléchissant PMREM sur les
+  métaux et le verre, halos additifs sous les néons, poussière en suspension,
+  nuages qui dérivent et arbres qui se balancent (`updateAtmosphere`), ombres
+  douces PCF (PC uniquement, coupées en VR), head-bob + FOV de course côté PC,
+  respiration/inclinaison/regard des clients (`parts.torso`), compteur
+  d'argent animé et vignette CSS.

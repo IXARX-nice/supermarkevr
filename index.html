@@ -99,6 +99,8 @@ body {
   color: var(--green);
   letter-spacing: -0.02em;
   line-height: 1;
+  display: inline-block;
+  transform-origin: left center;
   text-shadow: 0 0 22px rgba(57, 230, 160, 0.25);
 }
 
@@ -574,10 +576,40 @@ button.secondary:hover {
   }
 }
 
+/* Vignette douce : donne du relief à l'image sans masquer le jeu. */
+#vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 46%, rgba(0, 0, 0, 0) 55%, rgba(3, 8, 16, 0.36) 100%),
+    linear-gradient(180deg, rgba(7, 14, 26, 0.16), rgba(0, 0, 0, 0) 22%);
+  mix-blend-mode: multiply;
+}
+
+/* Petit rebond du compteur quand l'argent change. */
+#hud-money.bump {
+  animation: money-bump 0.36s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+@keyframes money-bump {
+  0% {
+    transform: scale(1);
+  }
+  38% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
     </style>
   </head>
   <body>
     <div id="app"></div>
+    <div id="vignette"></div>
 
     <!-- HUD HTML (mode PC ; en VR le HUD est dans le monde 3D) -->
     <div id="hud">
@@ -67910,6 +67942,28 @@ function canvasTexture(canvas, { repeat = null, srgb = true } = {}) {
   return tex;
 }
 
+// Dérive une carte de relief (grayscale) depuis une texture existante. Sert de
+// `bumpMap` : les joints du carrelage, les veines du bois et les défauts du mur
+// accrochent alors la lumière. Coût : quelques millisecondes au démarrage.
+function canvasBump(source, repeat = null, contrast = 1.15, mid = 0.55) {
+  const canvas = source && source.image ? source.image : source;
+  if (!canvas) return null;
+  const c = makeCanvas(canvas.width, canvas.height);
+  const ctx = c.getContext('2d');
+  const src = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+  const img = ctx.createImageData(canvas.width, canvas.height);
+  for (let i = 0; i < src.data.length; i += 4) {
+    const lum = (src.data[i] * 0.299 + src.data[i + 1] * 0.587 + src.data[i + 2] * 0.114) / 255;
+    const v = Math.max(0, Math.min(255, (128 + (lum - mid) * 255 * contrast) | 0));
+    img.data[i] = v;
+    img.data[i + 1] = v;
+    img.data[i + 2] = v;
+    img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvasTexture(c, { repeat, srgb: false });
+}
+
 function roundRect(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -68182,6 +68236,23 @@ function boxGeo(w, h, d) {
   return boxGeoCache.get(key);
 }
 
+// Marque un objet (et ses enfants) comme acteur d'ombres. Les matériaux
+// transparents (verre, halos) sont ignorés : ils ne doivent pas projeter
+// d'ombre pleine.
+function enableMeshShadows(obj) {
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    const mat = o.material;
+    const transparent = Array.isArray(mat)
+      ? mat.some((m) => m && m.transparent)
+      : !!(mat && mat.transparent);
+    if (transparent) return;
+    o.castShadow = true;
+    o.receiveShadow = true;
+  });
+  return obj;
+}
+
 const productMatCache = new Map();
 function productMaterials(product) {
   if (productMatCache.has(product.id)) return productMatCache.get(product.id);
@@ -68195,7 +68266,7 @@ function productMaterials(product) {
 }
 
 function createProductBox(product, w = 0.28, h = 0.34, d = 0.24) {
-  return new THREE.Mesh(boxGeo(w, h, d), productMaterials(product));
+  return enableMeshShadows(new THREE.Mesh(boxGeo(w, h, d), productMaterials(product)));
 }
 
 // ---------------------------------------------------------------------------
@@ -68238,7 +68309,7 @@ function createCrate(product) {
   g.add(tag);
 
   g.userData.type = 'crate';
-  return g;
+  return enableMeshShadows(g);
 }
 
 // ---------------------------------------------------------------------------
@@ -68567,12 +68638,14 @@ function createPerson({ thief = false, profile = null } = {}) {
     rightArm,
     head,
     eyes,
+    torso,
+    hips,
     basket,
     accessory,
   };
   g.userData.basket = basket;
 
-  return g;
+  return enableMeshShadows(g);
 }
 
 // ---------------------------------------------------------------------------
@@ -69327,6 +69400,9 @@ function buildWorld(scene) {
     shelfSlots: [],
     slotPads: [],
     ceilingLights: [],
+    clouds: [],
+    trees: [],
+    glows: [],
   };
 
   scene.background = new THREE.Color('#8ec9ef');
@@ -69337,23 +69413,48 @@ function buildWorld(scene) {
   const ceilTex = makeCeilingTexture();
   const woodTex = makeWoodTexture();
 
-  const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.72, metalness: 0.04 });
-  const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.92 });
-  const ceilMat = new THREE.MeshStandardMaterial({ map: ceilTex, roughness: 1 });
-  const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.68 });
-  const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#7a5530', roughness: 0.72 });
-  const tealMat = new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.7 });
-  const metalMat = new THREE.MeshStandardMaterial({ color: '#aeb9c4', roughness: 0.35, metalness: 0.65 });
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: floorTex,
+    bumpMap: canvasBump(floorTex, [9, 12]),
+    bumpScale: 0.035,
+    roughness: 0.68,
+    metalness: 0.05,
+    envMapIntensity: 0.35,
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: wallTex,
+    bumpMap: canvasBump(wallTex, [4, 2], 0.9, 0.62),
+    bumpScale: 0.02,
+    roughness: 0.92,
+    envMapIntensity: 0.18,
+  });
+  const ceilMat = new THREE.MeshStandardMaterial({ map: ceilTex, roughness: 1, envMapIntensity: 0.12 });
+  const woodMat = new THREE.MeshStandardMaterial({
+    map: woodTex,
+    bumpMap: canvasBump(woodTex, null, 1.4, 0.5),
+    bumpScale: 0.045,
+    roughness: 0.62,
+    envMapIntensity: 0.4,
+  });
+  const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#7a5530', roughness: 0.68, envMapIntensity: 0.35 });
+  const tealMat = new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.66, envMapIntensity: 0.45 });
+  const metalMat = new THREE.MeshStandardMaterial({
+    color: '#aeb9c4',
+    roughness: 0.28,
+    metalness: 0.72,
+    envMapIntensity: 1.25,
+  });
   const glassMat = new THREE.MeshStandardMaterial({
     color: '#cdeeff',
-    roughness: 0.08,
-    metalness: 0.15,
+    roughness: 0.06,
+    metalness: 0.2,
+    envMapIntensity: 1.4,
     transparent: true,
     opacity: 0.22,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  const darkMat = new THREE.MeshStandardMaterial({ color: '#2a2f36', roughness: 0.6 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#2a2f36', roughness: 0.55, envMapIntensity: 0.5 });
 
   const addBox = (w, h, d, mat, x, y, z, parent = scene) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -69557,6 +69658,7 @@ function buildWorld(scene) {
     crown.position.set(x, 3.1, -15.4);
     crown.scale.y = 1.15;
     scene.add(crown);
+    refs.trees.push({ crown, baseX: x, phase: Math.random() * Math.PI * 2 });
   }
 
   // nuages
@@ -69565,10 +69667,40 @@ function buildWorld(scene) {
       new THREE.SphereGeometry(2.4, 10, 8),
       new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 }),
     );
-    cloud.position.set(-30 + i * 12, 15 + Math.random() * 5, -50 - Math.random() * 10);
+    const baseX = -30 + i * 12;
+    cloud.position.set(baseX, 15 + Math.random() * 5, -50 - Math.random() * 10);
     cloud.scale.set(1.8 + Math.random(), 0.5, 1);
+    cloud.userData.baseX = baseX;
+    cloud.userData.phase = Math.random() * Math.PI * 2;
     scene.add(cloud);
+    refs.clouds.push(cloud);
   }
+
+  // Poussière en suspension dans la lumière des néons.
+  const dustCount = 260;
+  const dustGeo = new THREE.BufferGeometry();
+  const dustPos = new Float32Array(dustCount * 3);
+  for (let i = 0; i < dustCount; i++) {
+    dustPos[i * 3] = (Math.random() - 0.5) * 17;
+    dustPos[i * 3 + 1] = 0.3 + Math.random() * 3.6;
+    dustPos[i * 3 + 2] = (Math.random() - 0.5) * 22;
+  }
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+  const dust = new THREE.Points(
+    dustGeo,
+    new THREE.PointsMaterial({
+      color: '#fff3d0',
+      size: 0.028,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  dust.frustumCulled = false;
+  scene.add(dust);
+  refs.dust = dust;
 
   // -------------------------------------------------------------------------
   //  Éclairage
@@ -69595,6 +69727,18 @@ function buildWorld(scene) {
     emissiveIntensity: 2.4,
     roughness: 0.5,
   });
+
+  // Halo doux autour de chaque néon : évite les plafonniers « plats ».
+  const glowCanvas = makeCanvas(128, 64);
+  const glowCtx = glowCanvas.getContext('2d');
+  const glowGrad = glowCtx.createRadialGradient(64, 32, 2, 64, 32, 64);
+  glowGrad.addColorStop(0, 'rgba(255,244,214,0.9)');
+  glowGrad.addColorStop(0.45, 'rgba(255,238,196,0.35)');
+  glowGrad.addColorStop(1, 'rgba(255,238,196,0)');
+  glowCtx.fillStyle = glowGrad;
+  glowCtx.fillRect(0, 0, 128, 64);
+  const glowTex = canvasTexture(glowCanvas);
+
   const lampPositions = [
     [-4.5, -7], [4.5, -7],
     [-4.5, -1], [4.5, -1],
@@ -69607,6 +69751,21 @@ function buildWorld(scene) {
     lamp.position.set(x, ROOM.height - 0.02, z);
     scene.add(lamp);
     refs.ceilingLights.push(lamp);
+
+    const glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glowTex,
+        color: '#fff1c8',
+        transparent: true,
+        opacity: 0.38,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    glow.position.set(x, ROOM.height - 0.16, z);
+    glow.scale.set(3.4, 1.1, 1);
+    scene.add(glow);
+    refs.glows.push(glow);
   }
 
   // deux lumières ponctuelles pour donner du relief
@@ -72462,6 +72621,24 @@ class Customer {
       parts.rightArm.rotation.x = swing * 0.7;
       const bob = moving ? Math.abs(Math.sin(this.walkPhase)) * 0.025 : 0;
       parts.head.position.y = 1.34 + bob;
+
+      // Respiration + inclinaison du torse : le client reste « vivant » même
+      // à l'arrêt devant un rayon.
+      const breathe = Math.sin(this.manager.time * 2.4 + this.walkPhase * 0.3);
+      if (parts.torso) {
+        parts.torso.scale.set(1 + breathe * 0.018, 1, 0.76 + breathe * 0.012);
+        parts.torso.rotation.x = (moving ? 0.07 : 0.015) + breathe * 0.008;
+      }
+      if (parts.hips) parts.hips.rotation.x = moving ? -0.03 : 0;
+      // Il balaye les rayons du regard pendant qu'il choisit un produit.
+      const scan =
+        this.state === 'browse' || this.state === 'toQueue'
+          ? Math.sin(this.manager.time * 1.6 + this.walkPhase) * 0.42
+          : moving
+            ? Math.sin(this.walkPhase * 0.5) * 0.05
+            : 0;
+      parts.head.rotation.y = scan * 0.7;
+      parts.head.rotation.z = moving ? Math.sin(this.walkPhase) * 0.03 : 0;
       if (parts.eyes) {
         this.blinkCountdown -= dt;
         if (this.blinkCountdown <= 0) {
@@ -72825,6 +73002,12 @@ class Customer {
       parts.leftLeg.rotation.x = 0;
       parts.rightLeg.rotation.x = 0;
       parts.head.position.y = 1.34;
+      if (parts.head) parts.head.rotation.set(0, 0, 0);
+      if (parts.torso) {
+        parts.torso.rotation.x = 0;
+        parts.torso.scale.set(1, 1, 0.76);
+      }
+      if (parts.hips) parts.hips.rotation.x = 0;
       if (parts.eyes) parts.eyes.scale.y = 1;
     }
 
@@ -73038,6 +73221,7 @@ class Shelf {
 
     this.tagPanel = panel;
     this.owned = true;
+    enableMeshShadows(this.group);
     this.game.panels.push(panel);
     this.game.addTarget(panel.mesh);
 
@@ -73904,6 +74088,32 @@ class Game {
     }
     if (this.refs.lab?.labLight) {
       this.refs.lab.labLight.intensity = 0.9 + 0.5 * dusk;
+    }
+
+    // Vie de la scène : nuages qui dérivent, arbres qui respirent, poussière
+    // qui flotte dans la lumière et néons qui palpitent très légèrement.
+    const t = this.time || 0;
+    if (refs.clouds) {
+      for (const cloud of refs.clouds) {
+        cloud.position.x = cloud.userData.baseX + Math.sin(t * 0.035 + cloud.userData.phase) * 5.5;
+      }
+    }
+    if (refs.trees) {
+      for (const tree of refs.trees) {
+        const sway = Math.sin(t * 0.7 + tree.phase);
+        tree.crown.rotation.z = sway * 0.045;
+        tree.crown.position.x = tree.baseX + sway * 0.06;
+      }
+    }
+    if (refs.dust) {
+      refs.dust.rotation.y = t * 0.012;
+      refs.dust.position.y = Math.sin(t * 0.22) * 0.12;
+    }
+    if (refs.glows) {
+      const pulse = 0.34 + Math.sin(t * 2.1) * 0.03 + dusk * 0.22;
+      for (let i = 0; i < refs.glows.length; i++) {
+        refs.glows[i].material.opacity = pulse + Math.sin(t * 1.7 + i) * 0.02;
+      }
     }
   }
 
@@ -75836,6 +76046,12 @@ class Player {
     this.hands = [this.desktopHand];
     this.camera.position.set(0, 1.62, 0);
     this.camera.rotation.set(0, 0, 0);
+    this.bobPhase = 0;
+    this.bobOffset = 0;
+    if (this.camera.fov !== 70) {
+      this.camera.fov = 70;
+      this.camera.updateProjectionMatrix();
+    }
     if (first) {
       this.rig.position.set(PLAYER_SPAWN.x, 0, PLAYER_SPAWN.z);
       this.rig.rotation.y = PLAYER_SPAWN.yaw;
@@ -75917,6 +76133,12 @@ class Player {
     if (this.body) this.body.visible = false;
     this.camera.position.set(0, 1.62, 0);
     this.camera.rotation.set(0, 0, 0);
+    this.bobPhase = 0;
+    this.bobOffset = 0;
+    if (this.camera.fov !== 70) {
+      this.camera.fov = 70;
+      this.camera.updateProjectionMatrix();
+    }
     // On conserve la position et l'orientation : pas de téléportation au spawn.
     this.rig.position.y = 0;
     this.yaw = this.rig.rotation.y;
@@ -75976,7 +76198,8 @@ class Player {
     this.updateHover();
   }
   updateDesktop(dt) {
-    const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 4.4 : 2.7;
+    const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const speed = sprinting ? 4.4 : 2.7;
     const forward = this.tmp.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     const right = this.tmp2.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     const move = new THREE.Vector3();
@@ -75984,10 +76207,24 @@ class Player {
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) move.sub(forward);
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) move.add(right);
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) move.sub(right);
-    if (move.lengthSq() > 0) {
+    const moving = move.lengthSq() > 0;
+    if (moving) {
       move.normalize().multiplyScalar(speed * dt);
       this.rig.position.add(move);
       this.collide(this.rig.position);
+    }
+
+    // Marche « vivante » : léger tangage de la caméra au rythme des pas et
+    // champ de vision qui s'ouvre en courant. Purement visuel, sans effet VR.
+    const freq = sprinting ? 10.5 : 7.8;
+    this.bobPhase = (this.bobPhase || 0) + (moving ? dt * freq : 0);
+    const bobTarget = moving ? Math.sin(this.bobPhase) * (sprinting ? 0.045 : 0.028) : 0;
+    this.bobOffset = (this.bobOffset || 0) + (bobTarget - (this.bobOffset || 0)) * Math.min(1, dt * 12);
+    this.camera.position.y = 1.62 + this.bobOffset;
+    const targetFov = moving && sprinting ? 76 : 70;
+    if (Math.abs(this.camera.fov - targetFov) > 0.01) {
+      this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 4.5);
+      this.camera.updateProjectionMatrix();
     }
   }
 
@@ -77134,6 +77371,76 @@ const player = new Player({ renderer, camera, scene, game, audio });
 game.player = player;
 game.start();
 
+// ---------------------------------------------------------------------------
+//  Finitions visuelles : réflexions, ombres douces, poussière
+// ---------------------------------------------------------------------------
+// Environnement réfléchissant généré à partir d'un simple dégradé : les
+// métaux (montants de porte, portique) et le verre gagnent un vrai reflet.
+(function applyEnvironment() {
+  const c = makeCanvas(128, 64);
+  const ctx = c.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 64);
+  grad.addColorStop(0, '#bfe4ff');
+  grad.addColorStop(0.46, '#eaf4ff');
+  grad.addColorStop(0.52, '#f6ecd6');
+  grad.addColorStop(0.62, '#bfae90');
+  grad.addColorStop(1, '#4a4636');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    if (pmrem.compileEquirectangularShader) pmrem.compileEquirectangularShader();
+    scene.environment = pmrem.fromEquirectangular(tex).texture;
+    pmrem.dispose();
+  } catch (err) {
+    console.warn('[VIS] environnement indisponible', err);
+  }
+  tex.dispose();
+})();
+
+// Ombres douces : uniquement sur PC. En session VR on coupe la passe d'ombres
+// pour préserver le budget du casque.
+(function configureShadows() {
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const sun = game.refs && game.refs.sun;
+  if (!sun) return;
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -15;
+  sun.shadow.camera.right = 15;
+  sun.shadow.camera.top = 17;
+  sun.shadow.camera.bottom = -9;
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 62;
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.025;
+
+  const tmp = new THREE.Vector3();
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const mat = o.material;
+    const transparent = Array.isArray(mat)
+      ? mat.some((m) => m && m.transparent)
+      : !!(mat && mat.transparent);
+    if (transparent) return;
+    o.receiveShadow = true;
+    o.getWorldPosition(tmp);
+    if (
+      tmp.y > 0.06 &&
+      tmp.y < 3.9 &&
+      Math.abs(tmp.x) < 8.85 &&
+      Math.abs(tmp.z) < 11.9
+    ) {
+      o.castShadow = true;
+    }
+  });
+})();
+
 // HUD flottant et réglages VR (le HUD n'apparaît qu'en session immersive).
 const vrDebug = new URLSearchParams(location.search).has('vrdebug');
 const vrHud = new VRHud(player, game, { debug: vrDebug });
@@ -77171,11 +77478,28 @@ const note = document.querySelector('.note');
 
 let hudAccumulator = 0;
 let lastToastText = '';
+let displayedMoney = game.money;
+let lastMoneyTarget = game.money;
+
+// Le compteur d'argent glisse vers sa valeur réelle et rebondit à chaque
+// variation. Appelé chaque image (le reste du HUD ne l'est que 6×/s).
+function updateMoneyDisplay(dt) {
+  if (!hudMoney) return;
+  const target = game.money;
+  if (Math.abs(target - displayedMoney) < 0.01) displayedMoney = target;
+  else displayedMoney += (target - displayedMoney) * Math.min(1, dt * 9);
+  hudMoney.textContent = money(displayedMoney);
+  hudMoney.classList.toggle('negative', displayedMoney < -0.004);
+  if (Math.abs(target - lastMoneyTarget) > 0.004) {
+    lastMoneyTarget = target;
+    hudMoney.classList.remove('bump');
+    void hudMoney.offsetWidth;
+    hudMoney.classList.add('bump');
+  }
+}
 
 function updateHTMLHUD() {
   if (!hudMoney) return;
-  hudMoney.textContent = money(game.money);
-  hudMoney.classList.toggle('negative', game.money < 0);
   hudDay.textContent = `JOUR ${game.day}`;
   hudClock.textContent = game.clockString();
   hudOpen.textContent = game.isOpen ? 'OUVERT' : 'FERMÉ';
@@ -77507,6 +77831,8 @@ document.addEventListener('visibilitychange', () => {
 
 renderer.xr.addEventListener('sessionstart', () => {
   player.enterXR();
+  // Ombres coupées en VR : elles coûtent cher sur Quest.
+  renderer.shadowMap.enabled = false;
   overlay.classList.add('hidden');
   pauseHint.classList.remove('show');
   game.paused = false;
@@ -77514,6 +77840,7 @@ renderer.xr.addEventListener('sessionstart', () => {
 
 renderer.xr.addEventListener('sessionend', () => {
   player.exitXR();
+  renderer.shadowMap.enabled = true;
   overlay.classList.remove('hidden');
   playBtn.textContent = 'REPRENDRE';
   pauseHint.classList.remove('show');
@@ -77532,6 +77859,7 @@ renderer.setAnimationLoop(() => {
   vrHud.update(dt);
   renderer.render(scene, camera);
 
+  updateMoneyDisplay(dt);
   hudAccumulator += dt;
   if (hudAccumulator > 0.15) {
     hudAccumulator = 0;
