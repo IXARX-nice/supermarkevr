@@ -86,16 +86,17 @@ calls / triangles.
   - copie `index.html`, `style.css`, `src/`, `vendor/`, `dist/`,
     `webxr-test.html` dans `_site/`, puis déploie via `actions/deploy-pages` ;
   - nécessite Pages activé en **Source = GitHub Actions** (déjà fait).
-- **Releases** : `v1.3.0` (dernière, 2026-12-15) contient `supermarche-vr.html`
-  à jour (Gorilla Tag + passe graphismes) ; `v1.0.0` reste en archive.
+- **Releases** : `v1.4.0` (dernière, 2026-12-16) contient
+  `supermarche-vr.html` à jour (ville, textures photo, ciel jour/nuit) ;
+  `v1.3.0` (Gorilla Tag + graphismes) et `v1.0.0` restent en archive.
 - **Cache** : GitHub Pages sert tout en `Cache-Control: max-age=600` (10 min).
   Pour forcer un rafraîchissement immédiat, ouvrir l'URL avec un paramètre
   (`…/supermarkevr/?v=1`). Un simple `Ctrl+Shift+R` fonctionne aussi.
 - La VR exige un **contexte sécurisé** : HTTPS (Pages) ou `localhost`.
-- **⚠️ Source de vérité (2026-12-15)** : `index.html` **et**
-  `dist/supermarche-vr.html` sont le bundle mono-fichier « 1.3 » (standalone,
-  aucune référence externe), avec les correctifs VR suivants appliqués
-  directement dans le bundle :
+- **⚠️ Source de vérité (2026-12-16)** : `index.html` **et**
+  `dist/supermarche-vr.html` sont le bundle mono-fichier « **1.4** »
+  (standalone, aucune référence externe, textures photo en data URI), avec en
+  plus des correctifs VR de la 1.3 :
   - **Gorilla Tag** : sticks désactivés (ni déplacement ni rotation), corps sans
     jambes posé au sol, déplacement uniquement à la poussée des mains ;
   - menu de réglages VR (stick gauche cliqué) et HUD/toasts flottants ;
@@ -531,7 +532,7 @@ Fait et vérifié (navigateur, bundle déployé, sans erreur console) :
   respiration/inclinaison/regard des clients (`parts.torso`), compteur
   d'argent animé et vignette CSS.
 - Release **v1.3.0** publiée avec le bundle à jour (téléchargement direct).
-- (ce commit) — **1.4** : physique fiabilisée (plafond, murs 0,4 m, façade
+- `6435d2e` — **1.4** : physique fiabilisée (plafond, murs 0,4 m, façade
   autour de la porte, `contain()`), porte vitrée physique avec ouverture auto,
   sortie du joueur dans la rue (`CITY`), clients venus de la ville avec fondu
   d'apparition/disparition, textures photo Poly Haven en data URI (+ relief),
