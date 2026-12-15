@@ -84,7 +84,8 @@ calls / triangles.
   - copie `index.html`, `style.css`, `src/`, `vendor/`, `dist/`,
     `webxr-test.html` dans `_site/`, puis déploie via `actions/deploy-pages` ;
   - nécessite Pages activé en **Source = GitHub Actions** (déjà fait).
-- **Release** : `v1.0.0` contient `supermarche-vr.html` en pièce jointe.
+- **Releases** : `v1.3.0` (dernière, 2026-12-15) contient `supermarche-vr.html`
+  à jour (Gorilla Tag + passe graphismes) ; `v1.0.0` reste en archive.
 - **Cache** : GitHub Pages sert tout en `Cache-Control: max-age=600` (10 min).
   Pour forcer un rafraîchissement immédiat, ouvrir l'URL avec un paramètre
   (`…/supermarkevr/?v=1`). Un simple `Ctrl+Shift+R` fonctionne aussi.
@@ -432,3 +433,4 @@ Fait et vérifié (navigateur, bundle déployé, sans erreur console) :
   douces PCF (PC uniquement, coupées en VR), head-bob + FOV de course côté PC,
   respiration/inclinaison/regard des clients (`parts.torso`), compteur
   d'argent animé et vignette CSS.
+- Release **v1.3.0** publiée avec le bundle à jour (téléchargement direct).
