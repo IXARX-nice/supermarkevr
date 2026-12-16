@@ -5,11 +5,15 @@ ligne sur GitHub Pages). Ce dossier contient le **socle phase 0** :
 données partagées, sauvegarde, réglages locaux, vérification de version,
 multijoueur UGS (Lobby + Relay + Netcode), lanceur Windows et CI.
 
-> ✅ **État de compilation (2026-12-16)** : les builds natifs ont été compilés
-> en local avec **Unity 6 LTS 6000.0.85f2** (PC Windows Mono + Android IL2CPP
-> ARM64) et publiés dans la release GitHub **`native-v0.1.0`** :
-> `SupermarcheVR-Windows.zip`, `SupermarcheVR-Quest.apk` (APK unique Quest
-> 2/3S/3), `SupermarcheVR-Launcher.exe` et `version.json`.
+> ✅ **État de compilation (2026-12-16)** : les builds ont été compilés en
+> local et publiés dans la release GitHub **`native-v0.1.1`** :
+> - **PC Windows** : `SupermarcheVR-Windows.zip` = lecteur `native/windows-player`
+>   (WebView2) qui affiche **exactement le jeu web 1.4.1** (bundle `index.html`
+>   embarqué à l'identique, hors-ligne, mêmes graphismes/contrôles/sauvegardes).
+>   Le socle Unity reste dans le projet pour le portage VR natif (phase 1).
+> - **Quest 2 / 3S / 3** : `SupermarcheVR-Quest.apk` (Unity 6 IL2CPP ARM64,
+>   socle phase 0 + OTA) ;
+> - `SupermarcheVR-Launcher.exe` et `version.json` (SHA-256).
 > La mise à jour **OTA Windows** (lanceur) et **OTA Quest** (téléchargement APK
 > + vérification SHA-256 + installateur Android) sont opérationnelles.
 > Il reste à lier le projet UGS (Auth anonyme + Lobby + Relay) pour le
@@ -41,6 +45,7 @@ tools/build-android-plugin.sh  reconstruit QuestOta.aar (OpenJDK + android.jar)
   Packages/manifest.json       OpenXR, XR Interaction Toolkit, Netcode 2.14, UGS, Input System
   ProjectSettings/ProjectVersion.txt   Unity 6000.0.85f2 (LTS)
 native/windows-launcher/       bootstrapper/updater Windows (C# .NET 8)
+native/windows-player/         lecteur PC Windows (WebView2) = copie exacte du jeu web 1.4.1
 .github/workflows/
   native-validate.yml          validation légère à chaque push
   native-release.yml           builds Windows + APK Quest + release (tags native-v*)
@@ -75,14 +80,18 @@ Le module Unity **Windows Build Support (Mono)** et **Android Build Support**
 (OpenJDK, SDK, NDK, CMake) doivent être installés pour `6000.0.85f2`.
 
 ```bash
-# Build PC VR Windows (Mono) -> /tmp/opencode/build/windows/SupermarcheVR.exe
-SUPERMARCHEVR_VERSION=0.1.0 SUPERMARCHEVR_BUILD_DIR=/tmp/opencode/build \
+# Build PC Windows exact (lecteur WebView2 du jeu web 1.4.1) -> build/windows/SupermarcheVR.exe
+dotnet publish native/windows-player/SupermarcheVR.Player.csproj \
+  -c Release -r win-x64 --self-contained true -o build/windows
+
+# Build PC Unity (socle natif phase 0, pour la suite VR) -> build/unity-windows/SupermarcheVR.exe
+SUPERMARCHEVR_VERSION=0.1.1 SUPERMARCHEVR_BUILD_DIR=build/unity \
   ~/Unity/Hub/Editor/6000.0.85f2/Editor/Unity -batchmode -nographics -quit \
   -projectPath native/SupermarcheVR \
   -executeMethod SupermarcheVR.EditorTools.BuildTools.BuildWindows
 
 # Build APK Quest unique (IL2CPP ARM64, keystore local)
-SUPERMARCHEVR_VERSION=0.1.0 SUPERMARCHEVR_BUILD_DIR=/tmp/opencode/build \
+SUPERMARCHEVR_VERSION=0.1.1 SUPERMARCHEVR_BUILD_DIR=build \
   ANDROID_KEYSTORE_PATH="$HOME/.local/share/supermarchevr/user.keystore" \
   ANDROID_KEYSTORE_PASS=supermarchevr \
   ANDROID_KEYALIAS_NAME=supermarchevr ANDROID_KEYALIAS_PASS=supermarchevr \
@@ -102,7 +111,7 @@ SUPERMARCHEVR_VERSION=0.1.0 SUPERMARCHEVR_BUILD_DIR=/tmp/opencode/build \
 - Reconstruire le plugin OTA après modification du Java :
   `./tools/build-android-plugin.sh`.
 - Manifeste de release :
-  `node tools/make-version.mjs 0.1.0 build/SupermarcheVR-Windows.zip build/SupermarcheVR-Quest.apk --tag native-v0.1.0`.
+  `node tools/make-version.mjs 0.1.1 build/SupermarcheVR-Windows.zip build/SupermarcheVR-Quest.apk --tag native-v0.1.1`.
 
 ## Ouvrir et compiler le projet (éditeur)
 
@@ -244,14 +253,17 @@ Fait :
   (hôte/invité, heartbeat salon, nettoyage en cas d'échec) ;
 - `GameBootstrap` phase 0 (environnement minimal, panneau diagnostic IMGUI) ;
 - projet Unity + manifeste packages + `ProjectSetup.cs` + `BuildTools.cs` ;
-- **builds réels validés le 2026-12-16** : Windows Mono (`SupermarcheVR.exe`)
-  et Quest Android IL2CPP ARM64 (`SupermarcheVR-Quest.apk` signé, manifeste
-  vérifié : `REQUEST_INSTALL_PACKAGES` + `OtaFileProvider` + ARM64) ;
+- **builds réels validés le 2026-12-16** : lecteur PC Windows WebView2
+  (`SupermarcheVR.exe` + `index.html` identique au bundle web 1.4.1) et build
+  Unity Windows Mono ; Quest Android IL2CPP ARM64 (`SupermarcheVR-Quest.apk`
+  signé, manifeste vérifié : `REQUEST_INSTALL_PACKAGES` + `OtaFileProvider` +
+  ARM64) ;
 - **OTA Quest** (`QuestOta.cs` + `QuestOta.aar`) et **OTA Windows** (lanceur
   testé de bout en bout : téléchargement, SHA-256, extraction versionnée,
   `current.txt`) ;
-- release **`native-v0.1.0`** publiée (zip Windows, APK Quest, lanceur,
-  `version.json` avec SHA-256) ;
+- releases **`native-v0.1.0`** (socle Unity) puis **`native-v0.1.1`**
+  (PC = copie exacte du jeu web 1.4.1 via lecteur WebView2) publiées avec zip
+  Windows, APK Quest, lanceur et `version.json` SHA-256 ;
 - workflows CI validation/build/release (preflight sans secrets) ;
 - `version.json` et déploiement Pages du manifeste.
 

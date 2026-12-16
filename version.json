@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "native": {
-    "version": "0.1.0",
+    "version": "0.1.1",
     "protocol": 1,
     "released": "2026-12-16",
     "assets": {
       "windows": {
         "file": "SupermarcheVR-Windows.zip",
-        "url": "https://github.com/IXARX-nice/supermarkevr/releases/download/native-v0.1.0/SupermarcheVR-Windows.zip",
-        "sha256": "34e103b0f545c5771b880aa11664403064d1a8c0f0ada161fcbb0da387118779",
-        "size": 35035909
+        "url": "https://github.com/IXARX-nice/supermarkevr/releases/download/native-v0.1.1/SupermarcheVR-Windows.zip",
+        "sha256": "4f1ba06ce738b46b42d177757d7691e496733a876f42fee420d71191777513fc",
+        "size": 71718948
       },
       "quest": {
         "file": "SupermarcheVR-Quest.apk",
-        "url": "https://github.com/IXARX-nice/supermarkevr/releases/download/native-v0.1.0/SupermarcheVR-Quest.apk",
-        "sha256": "f4576d5cce34510ad45705ac30cf35e508fd7e6d0abb1a821981a3919f563eda",
-        "size": 42339858
+        "url": "https://github.com/IXARX-nice/supermarkevr/releases/download/native-v0.1.1/SupermarcheVR-Quest.apk",
+        "sha256": "3379f0c94340e81d32467043ad612835ebbbd4986a79234c2c03b0d4bceba759",
+        "size": 42339882
       }
     }
   },

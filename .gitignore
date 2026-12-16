@@ -23,6 +23,8 @@ native/SupermarcheVR/*.svd
 native/SupermarcheVR/.vs/
 native/windows-launcher/bin/
 native/windows-launcher/obj/
+native/windows-player/bin/
+native/windows-player/obj/
 *.keystore
 *.jks
 *.apk

@@ -68,35 +68,21 @@ jobs:
   build-windows:
     needs: [validate, preflight]
     if: needs.preflight.outputs.ready == 'true'
-    runs-on: ubuntu-latest
-    env:
-      SUPERMARCHEVR_VERSION: ${{ needs.preflight.outputs.version }}
-      SUPERMARCHEVR_BUILD_DIR: ${{ github.workspace }}/build
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/setup-dotnet@v4
         with:
-          path: native/SupermarcheVR/Library
-          key: unity-library-windows-${{ hashFiles('native/SupermarcheVR/Packages/manifest.json') }}
-          restore-keys: unity-library-windows-
-      - uses: game-ci/unity-builder@v4
-        with:
-          unityVersion: ${{ env.UNITY_VERSION }}
-          projectPath: ${{ env.UNITY_PROJECT_PATH }}
-          targetPlatform: StandaloneWindows64
-          buildMethod: SupermarcheVR.EditorTools.BuildTools.BuildWindows
-          versioning: None
-          allowUnsafeCode: false
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          dotnet-version: '8.0.x'
+      - name: Publier le lecteur PC (copie exacte du jeu web 1.4.1)
+        run: dotnet publish native/windows-player/SupermarcheVR.Player.csproj -c Release -r win-x64 --self-contained true -o build/windows
       - name: Empaqueter le build Windows
+        shell: bash
         run: |
           set -e
           ls -la build/windows
           test -f "build/windows/SupermarcheVR.exe"
+          cmp -s build/windows/index.html index.html
           (cd build/windows && zip -r "../../SupermarcheVR-Windows.zip" .)
       - uses: actions/upload-artifact@v4
         with:

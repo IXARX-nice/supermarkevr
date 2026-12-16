@@ -10,8 +10,9 @@
 > changement important (fonctionnalité, déploiement, commande).
 
 Dernière mise à jour : 2026-12-16 (branche `main`, web legacy figé **1.4.1**,
-portage natif Unity 6 — **socle phase 0 compilé et publié en `native-v0.1.0`**,
-OTA Windows + Quest fonctionnelles). Voir §12 pour l'historique.
+portage natif Unity 6 — **socle phase 0 compilé et publié en `native-v0.1.1`**,
+PC Windows = lecteur WebView2 affichant exactement le jeu web 1.4.1, OTA
+Windows + Quest fonctionnelles). Voir §12 pour l'historique.
 
 ---
 
@@ -148,10 +149,17 @@ référence legacy 1.4.1 d'où sont extraites les données initiales.
   L'APK embarque `QuestOta.aar` (manifeste fusionné vérifié :
   `REQUEST_INSTALL_PACKAGES`, provider `com.ixarx.supermarchevr.OtaFileProvider`,
   `classes.dex` avec `QuestOta`/`OtaFileProvider`, lib `arm64-v8a`).
-- **Release `native-v0.1.0`** publiée sur GitHub avec
+- **Lecteur PC Windows (`native/windows-player`)** : le build Windows publié
+  n'est plus le panneau Unity phase 0 mais un lecteur .NET 8 WinForms +
+  WebView2 qui charge le bundle **`index.html` 1.4.1 à l'identique** (copié à
+  côté de `SupermarcheVR.exe`, vérifié par `cmp`), hors-ligne, en hôte virtuel
+  local sécurisé ; repli navigateur par défaut si WebView2 manque. C'est la
+  copie exacte du jeu de base sur PC (flat). Le build Unity Windows reste
+  disponible via `BuildTools.BuildWindows` pour la suite VR native.
+- **Releases `native-v0.1.0` et `native-v0.1.1`** publiées sur GitHub avec
   `SupermarcheVR-Windows.zip`, `SupermarcheVR-Quest.apk`,
   `SupermarcheVR-Launcher.exe` et `version.json` (SHA-256 + tailles, servi
-  aussi par GitHub Pages). OTA Windows testée de bout en bout ; OTA Quest
+  aussi par GitHub Pages). La 0.1.1 corrige le PC (copie exacte du web). OTA Windows testée de bout en bout ; OTA Quest
   implémentée (`QuestOta.cs` télécharge l'APK, vérifie SHA-256 puis ouvre
   l'installateur Android via `OtaFileProvider`, confirmation utilisateur
   obligatoire).
