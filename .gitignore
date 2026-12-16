@@ -3,3 +3,27 @@ node_modules/
 .DS_Store
 Thumbs.db
 .env
+
+# Unity (projet natif)
+native/SupermarcheVR/[Ll]ibrary/
+native/SupermarcheVR/[Tt]emp/
+native/SupermarcheVR/[Oo]bj/
+native/SupermarcheVR/[Bb]uild/
+native/SupermarcheVR/[Bb]uilds/
+native/SupermarcheVR/[Ll]ogs/
+native/SupermarcheVR/[Uu]ser[Ss]ettings/
+native/SupermarcheVR/MemoryCaptures/
+native/SupermarcheVR/*.csproj
+native/SupermarcheVR/*.sln
+native/SupermarcheVR/*.user
+native/SupermarcheVR/*.pidb
+native/SupermarcheVR/*.booproj
+native/SupermarcheVR/*.svd
+native/SupermarcheVR/.vs/
+native/windows-launcher/bin/
+native/windows-launcher/obj/
+*.keystore
+*.jks
+*.apk
+*.aab
+*.unitypackage

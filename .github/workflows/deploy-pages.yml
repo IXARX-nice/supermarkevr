@@ -39,6 +39,8 @@ jobs:
           rm -rf _site
           mkdir -p _site
           cp -R index.html style.css src vendor dist webxr-test.html _site/
+          # Manifeste de version du jeu natif (le web reste figé en 1.4.1).
+          if [ -f version.json ]; then cp version.json _site/; fi
           # Le build mono-fichier reste téléchargeable depuis /dist/.
           test -f _site/index.html
 

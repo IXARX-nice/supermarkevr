@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "source": "web-1.4.1",
+  "textures": {
+    "brick": {
+      "file": "brick.jpg",
+      "bytes": 268705,
+      "sha256": "442ba4aa73d4e8b26830692c8c3d7343d3738e4a63188dde62e29b5a16c02f3b"
+    },
+    "floor": {
+      "file": "floor.jpg",
+      "bytes": 115689,
+      "sha256": "7c8b5c091eaf384da815376ea36af868ffe1110a8b943b9b72d8417c0672bc25"
+    },
+    "road": {
+      "file": "road.jpg",
+      "bytes": 24724,
+      "sha256": "5bf59403b81bd35278cac11bf52eb3dcfa1253d5379e183d670f1ef44a323cca"
+    },
+    "sidewalk": {
+      "file": "sidewalk.jpg",
+      "bytes": 38777,
+      "sha256": "b22d8f7758eb19e4f1f6196b08159d69840cea5eefd946286369b2a6446d41c4"
+    },
+    "wall": {
+      "file": "wall.jpg",
+      "bytes": 183092,
+      "sha256": "93740e48d9f92132abd4421d6d3a468b5389ba41cf6e9517d618217c2f60d30b"
+    },
+    "wood": {
+      "file": "wood.jpg",
+      "bytes": 227431,
+      "sha256": "9b00e2c6e527df3d15be8940afe1e9c91b11d351c3ae18c983f76802b9f664ad"
+    }
+  }
+}

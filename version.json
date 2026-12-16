@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "native": {
+    "version": "0.1.0",
+    "protocol": 1,
+    "released": "2026-12-16",
+    "assets": {
+      "windows": {
+        "file": "",
+        "url": "",
+        "sha256": "",
+        "size": 0
+      },
+      "quest": {
+        "file": "",
+        "url": "",
+        "sha256": "",
+        "size": 0
+      }
+    }
+  },
+  "web": {
+    "version": "1.4.1",
+    "frozen": true
+  }
+}

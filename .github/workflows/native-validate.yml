@@ -1,0 +1,38 @@
+# Validation légère du socle natif (sans Unity) : données /shared, contrats
+# JSON <-> C#, équilibre syntaxique, manifeste, version.json.
+name: Valider le socle natif
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'shared/**'
+      - 'native/**'
+      - 'tools/**'
+      - 'version.json'
+      - '.github/workflows/native-validate.yml'
+  pull_request:
+    paths:
+      - 'shared/**'
+      - 'native/**'
+      - 'tools/**'
+      - 'version.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Vérifier l'extraction /shared et les textures
+        run: |
+          node tools/extract-shared.mjs --check
+          node tools/extract-textures.mjs --check
+      - name: Vérifier le socle natif
+        run: node tools/verify-native.mjs

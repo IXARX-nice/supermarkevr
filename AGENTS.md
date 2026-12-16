@@ -9,8 +9,8 @@
 > contraintes à respecter et les pièges connus. Tiens-le à jour après chaque
 > changement important (fonctionnalité, déploiement, commande).
 
-Dernière mise à jour : 2026-12-16 (branche `main`, bundle **1.4.1** — réglages
-Échap + optimisations). Voir §12 pour l'historique.
+Dernière mise à jour : 2026-12-16 (branche `main`, web legacy figé **1.4.1**,
+début du portage natif Unity 6 — **socle phase 0**). Voir §12 pour l'historique.
 
 ---
 
@@ -58,6 +58,98 @@ avec une version plus ancienne (sans gorilla, sans coups, sans réputation).
 
 ---
 
+## 2 bis. Parité des versions natives (RÈGLE OBLIGATOIRE à chaque mise à jour)
+
+Le projet passe en **portage natif** (Unity 6 + OpenXR/Meta XR + UGS).
+À compter de cette décision, **chaque mise à jour doit être répercutée
+exactement à l'identique sur toutes les cibles natives**, avec la même
+version :
+
+1. **PC VR natif** — Windows, OpenXR (SteamVR / Oculus / WMR)
+2. **Quest 2** — APK
+3. **Quest 3S** — APK
+4. **Quest 3** — APK
+
+Le **web** (`index.html`, `dist/supermarche-vr.html`, GitHub Pages) est
+**figé en version legacy 1.4.1** : il reste en ligne et jouable, mais ne
+reçoit plus de mise à jour de gameplay et n'entre pas dans la parité
+native. (Le multi crossplay ne concerne que Quest et PC VR.)
+
+Règles :
+- **Une seule source de vérité** pour l'équilibrage : `/shared/tuning.json`,
+  `/shared/items.json`, `/shared/recipes.json` (consommés par le natif ; le
+  web garde sa copie figée).
+- Toute modification de gameplay, d'équilibrage ou de contenu met à jour les
+  **4 builds natifs**, `version.json`, la release GitHub et `AGENTS.md`.
+- La CI construit les 4 artefacts dans une matrice ; un tag de release n'est
+  publié que si les 4 artefacts existent, sont hashés et partagent la même
+  version.
+- Quest 2 / 3S / 3 peuvent partager **un seul APK** avec des profils de
+  qualité détectés au lancement (même version, même contenu), ou trois APK
+  issus du même commit — jamais un contenu différent.
+- Le protocole réseau (lobby, code d'invitation, relay) est identique sur PC
+  et Quest : même code, même version de protocole.
+
+---
+
+## 2 ter. Projet natif Unity 6 (socle phase 0)
+
+Le portage natif vit dans `native/SupermarcheVR` (**Unity 6 LTS 6000.0.85f2**,
+C#). Le web (`index.html`, `dist/`) n'est **plus modifié** : il reste la
+référence legacy 1.4.1 d'où sont extraites les données initiales.
+
+- **Données partagées** : `shared/tuning.json`, `shared/items.json`,
+  `shared/recipes.json` = source de vérité de l'équilibrage natif. Elles sont
+  synchronisées dans `native/SupermarcheVR/Assets/StreamingAssets/shared/`.
+  Ne plus éditer l'équilibrage dans `index.html` ; éditer `/shared/*.json`
+  puis `node tools/extract-shared.mjs --sync` pour resynchroniser
+  `StreamingAssets/shared` (puis rebuild). `--extract` ne sert qu'à
+  l'extraction initiale depuis `index.html` et refuse d'écraser un `/shared`
+  divergé sans `--force` ; `--check` valide sans rien écrire (CI).
+- **Textures photo** : `tools/extract-textures.mjs` décode `PHOTO_TEX` en
+  `native/SupermarcheVR/Assets/Art/Textures/Photo/*.jpg` (Poly Haven CC0).
+- **Scripts clés** : `Assets/Scripts/Core/SharedData.cs` (classes JSON +
+  chargement StreamingAssets PC/Android), `SaveSystem.cs` (3 slots JSON,
+  `.bak`, export/import), `LocalSettings.cs`, `UpdateChecker.cs` (lit
+  `version.json` sur GitHub Pages), `InviteCode.cs` (`SM-XXXXXX`),
+  `Assets/Scripts/Net/MultiplayerManager.cs` (UGS : auth anonyme + Lobby privé
+  + Relay DTLS + Netcode/UnityTransport, hôte autoritaire), `GameBootstrap.cs`
+  (scène Main phase 0), `Assets/Editor/ProjectSetup.cs` (crée `Main.unity`,
+  Build Settings, sync `/shared`).
+- **Multijoueur** : aucun compte joueur (auth anonyme), aucun serveur à
+  héberger, aucun port ouvert. Hôte = salon privé + allocation Relay + code
+  relais publié dans le lobby ; invité = `JoinLobbyByCode` puis
+  `JoinAllocation` puis `StartClient`. Constante `ProtocolVersion = 1` dans
+  `MultiplayerManager.cs` (doit rester identique PC/Quest).
+- **version.json** (racine) : manifeste natif `{ schemaVersion, native:
+  { version, protocol, released, assets: { windows, quest } }, web: { 1.4.1,
+  frozen } }`. Servi par GitHub Pages (workflow Pages copie `version.json`).
+  `tools/make-version.mjs` le génère à partir des artefacts + SHA-256.
+- **Lanceur Windows** : `native/windows-launcher` (C# .NET 8, `dotnet publish
+  -r win-x64 --self-contained`), télécharge le zip de la release, vérifie le
+  SHA-256, installe dans `%LOCALAPPDATA%\SupermarcheVR\versions\<version>\`,
+  pointeur `current.txt`, rollback naturel, lance `SupermarcheVR.exe`.
+- **CI** : `.github/workflows/native-validate.yml` (sans secrets, sur push) et
+  `.github/workflows/native-release.yml` (tags `native-vX.Y.Z` ou manuel ;
+  GameCI Unity 6000.0.85f2 → `StandaloneWindows64` + `Android` APK unique
+  Quest 2/3S/3 + lanceur ; publie release GitHub et commit `version.json` sur
+  `main`). Secrets : `UNITY_LICENSE` (ou `UNITY_EMAIL`/`UNITY_PASSWORD`/
+  `UNITY_SERIAL`), `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS`,
+  `ANDROID_KEYALIAS_NAME`, `ANDROID_KEYALIAS_PASS`.
+- **Statut réel** : l'environnement de l'agent n'a **pas Unity** (le SDK .NET 8
+  a été installé dans `/tmp/opencode` pour valider le lanceur). Le socle a été
+  validé par `node tools/verify-native.mjs` (contrats JSON/C#, équilibre
+  syntaxique, manifeste) et une **compilation à blanc C# avec stubs** Unity/UGS
+  (0 erreur), mais **pas encore compilé dans Unity**.
+  Première action sur une machine équipée : ouvrir `native/SupermarcheVR` dans
+  Unity 6.0 LTS, lier le projet UGS (Authentication anonyme + Lobby + Relay),
+  puis build Windows/APK. Détails : `native/README.md`.
+- **Pièges** : ne pas committer `Library/`, `*.keystore`, `*.apk` ; après
+  édition de `/shared`, lancer `extract-shared.mjs --sync` ; ne pas modifier
+  le web pour le natif.
+
+---
+
 ## 3. Commandes utiles
 
 ```bash
@@ -66,6 +158,17 @@ npm start                 # serveur statique dev sur http://localhost:8000
 node -e "const fs=require('fs');const h=fs.readFileSync('index.html','utf8');const m=/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/g.exec(h);fs.writeFileSync('/tmp/opencode/inline.js',m[1])" \
   && node --check /tmp/opencode/inline.js
 # Ne PAS lancer npm run build:single (voir §2.4).
+```
+
+Commandes natif (sans Unity) :
+```bash
+node tools/extract-shared.mjs --sync      # /shared -> StreamingAssets
+node tools/extract-shared.mjs --check     # /shared == StreamingAssets (lecture seule)
+node tools/extract-textures.mjs --check   # textures photo intactes
+node tools/verify-native.mjs              # contrats JSON/C#, manifeste, version.json
+node tools/make-version.mjs 0.1.0 build/SupermarcheVR-Windows.zip build/SupermarcheVR-Quest.apk --out /tmp/opencode/version-test.json
+# lanceur Windows (sur Windows avec .NET 8 SDK) :
+dotnet publish native/windows-launcher/SupermarcheVR.Launcher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o launcher-out
 ```
 
 Test rapide : ouvrir `http://localhost:8000/?fast` → journées courtes,
@@ -528,6 +631,31 @@ Fait et vérifié (navigateur, bundle déployé, sans erreur console) :
   - fusion de géométries : ~448 draw calls à la porte (contre ~527 avant),
     voitures/décor intacts (captures) ;
   - fin de journée puis `nextDay()` rejoués avec la nouvelle boucle OK.
+- **Portage natif — socle phase 0 (2026-12-16, non compilé dans Unity ici)** :
+  - `/shared/*.json` extraits de `src/config.js` (10 produits, 10 recettes,
+    15 meubles, 50 réglages) + 6 textures photo `.jpg` dans
+    `native/SupermarcheVR/Assets/Art/Textures/Photo/` (Poly Haven CC0) ;
+  - projet Unity 6 : `SharedData.cs` (contrat JSON vérifié clé par clé :
+    126 clés), `SaveSystem.cs` (3 slots, `.bak`, export/import),
+    `LocalSettings.cs`, `UpdateChecker.cs` (SemVer + `version.json` en ligne),
+    `InviteCode.cs` (`SM-XXXXXX`), `GameBootstrap.cs` (scène Main phase 0),
+    `ProjectSetup.cs` (crée `Main.unity` + Build Settings + sync `/shared`) ;
+  - `MultiplayerManager.cs` : UGS Auth anonyme + Lobby privé + Relay DTLS +
+    Netcode/UnityTransport (hôte/invité, heartbeat salon, nettoyage en cas
+    d'échec, `ProtocolVersion = 1`) ;
+  - `version.json` racine + copie Pages dans `deploy-pages.yml` ;
+  - lanceur/updater Windows `.NET 8` (`native/windows-launcher`) : version.json
+    → zip → SHA-256 → `%LOCALAPPDATA%\SupermarcheVR\versions\<v>\` → rollback
+    naturel → `SupermarcheVR.exe` ;
+  - workflows `native-validate.yml` (push, sans secret) et
+    `native-release.yml` (tags `native-v*`, GameCI Windows + APK unique Quest,
+    lanceur, release + commit `version.json`) ; `tools/make-version.mjs` ;
+  - vérifié localement : `extract-shared --check/--sync`, `extract-textures
+    --check`, `verify-native` (126 clés JSON, 15 fichiers C#, manifeste,
+    version.json), `make-version` sur artefacts test, lanceur Windows publié
+    + flux MAJ/hors-ligne testé, compilation à blanc C# (stubs Unity/UGS,
+    0 erreur) ; **reste à compiler dans Unity 6, lier UGS et tester sur
+    matériel réel**.
 
 À faire / pistes :
 - Tester ces correctifs sur un vrai casque (Quest 2/3, Rift S) — impossible en
@@ -590,10 +718,17 @@ Fait et vérifié (navigateur, bundle déployé, sans erreur console) :
   décor de quartier (immeubles, mobilier, 4 voitures avec passagers) et ciel
   jour/nuit animé branché sur l'heure du jeu ; `AGENTS.md` + `CREDITS.md` mis à
   jour, `index.html` recopié dans `dist/`.
-- (ce commit) — **1.4.1** : menu **Échap** (FPS, limiteur 30→144/illimité,
+- (dernier commit web) — **1.4.1** : menu **Échap** (FPS, limiteur 30→144/illimité,
   qualité adaptative, échelle de rendu, ombres, FOV, head-bob, volume/muet,
   sensibilité, inversion Y, reset) avec pause et `localStorage` ; boucle
   refondue (limiteur de FPS, ombres une image sur deux, compteur FPS/mes/draw
   calls, mode 20 FPS menu ouvert) ; pixel ratio plafonné à 1,5 et adaptatif
   55–100 % ; fusion de géométries du décor et des voitures (~80 draw calls) ;
   audio avec volume réglable ; `index.html` recopié dans `dist/`.
+- (ce commit) — **portage natif, socle phase 0** : `/shared/*.json` +
+  textures photo extraites, projet Unity 6 (`Core`, `Net`, `GameBootstrap`,
+  `ProjectSetup`), sauvegarde/réglages JSON, vérification `version.json`,
+  multijoueur UGS (auth anonyme + Lobby + Relay + Netcode), lanceur Windows
+  `.NET 8`, workflows `native-validate` / `native-release`, `version.json`
+  déployé sur Pages ; web figé en 1.4.1. Non compilé dans Unity localement
+  (outillage absent) — première compilation à faire dans Unity 6 / CI.

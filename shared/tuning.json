@@ -1,0 +1,306 @@
+{
+  "schemaVersion": 1,
+  "source": "web-1.4.1",
+  "tuning": {
+    "startMoney": 200,
+    "rent": 60,
+    "shelfCost": 140,
+    "orderSize": 6,
+    "deliveryTime": 6,
+    "daySeconds": 240,
+    "openHour": 9,
+    "closeHour": 19,
+    "spawnMin": 6.5,
+    "spawnMax": 11,
+    "maxCustomers": 9,
+    "thiefChance": 0.16,
+    "thiefSpeed": 2.6,
+    "customerSpeed": 1.15,
+    "patience": 60,
+    "priceFairness": 1.7,
+    "scannerZ": -9.9,
+    "scannerStun": 0.85,
+    "buildStep": 0.5,
+    "shelfRefund": 0.8,
+    "ragdollSpeed": 3.2,
+    "ragdollCooldown": 2.2,
+    "securityBonus": 12,
+    "scanRange": 0.95,
+    "punchRange": 1.25,
+    "stockRange": 1.8,
+    "physicsStep": 0.016666666666666666,
+    "crateMass": 3.2,
+    "playerForce": 6,
+    "labCost": 1000,
+    "promoBoost": 1.9,
+    "repStart": 3.2,
+    "tipWindow": 30,
+    "gorillaContactY": 0.85,
+    "gorillaReach": 0.55,
+    "gorillaPush": 0.92,
+    "gorillaCoast": 0.55,
+    "gorillaMaxSpeed": 3.6,
+    "gorillaDrag": 3.4,
+    "gorillaDeadZone": 0.12,
+    "gorillaClimbPush": 0.9,
+    "gorillaClimbMargin": 0.17,
+    "gorillaClimbMax": 3.2,
+    "gorillaJumpSpeed": 2.7,
+    "gorillaJumpBoost": 3.2,
+    "gorillaJumpCooldown": 0.55,
+    "gorillaGravity": 9.8,
+    "xrMoveSpeed": 2.6,
+    "xrMoveDeadZone": 0.18,
+    "punchMinSpeed": 1.15
+  },
+  "room": {
+    "minX": -9,
+    "maxX": 9,
+    "minZ": -12,
+    "maxZ": 12,
+    "height": 4.4
+  },
+  "door": {
+    "x": 0,
+    "z": -12,
+    "width": 2.9,
+    "height": 2.9
+  },
+  "city": {
+    "minX": -40,
+    "maxX": 40,
+    "walkMinX": -34,
+    "walkMaxX": 34,
+    "minZ": -29,
+    "sidewalkZ": -14.1,
+    "roadZ": -20.8,
+    "spawnX": 33.5,
+    "despawnX": 33.5,
+    "doorRadius": 3.6,
+    "outsidePace": 2.1
+  },
+  "playerSpawn": {
+    "x": 0.4,
+    "z": 10.1,
+    "yaw": 0
+  },
+  "counter": {
+    "x": 0.4,
+    "z": 7.4,
+    "width": 5.2,
+    "depth": 1.05,
+    "height": 1.05
+  },
+  "shelf": {
+    "id": "shelf_standard",
+    "name": "Gondole standard",
+    "kind": "shelf",
+    "style": "standard",
+    "description": "12 emplacements",
+    "price": 140,
+    "width": 2.4,
+    "height": 2.35,
+    "depth": 0.82,
+    "capacity": 12,
+    "tiers": 3,
+    "cols": 4,
+    "tagY": 1.7
+  },
+  "lab": {
+    "cost": 1000,
+    "minX": 4.7,
+    "maxX": 8.8,
+    "minZ": 7.7,
+    "maxZ": 11.9,
+    "height": 2.85,
+    "doorZ": 10.15,
+    "doorWidth": 1.5,
+    "station": {
+      "x": 6.75,
+      "z": 11.42
+    }
+  },
+  "delivery": {
+    "x": -6.6,
+    "z": -9.6
+  },
+  "queue": {
+    "x": 0.5,
+    "z": 6.1,
+    "spacing": 1.15
+  },
+  "waypoints": {
+    "doorInside": {
+      "x": 0,
+      "z": -10.3
+    },
+    "doorOutside": {
+      "x": 0,
+      "z": -13.4
+    },
+    "aisle": {
+      "x": 0,
+      "z": -8.4
+    },
+    "frontAisle": {
+      "x": 0,
+      "z": 3.4
+    }
+  },
+  "shelfSlots": [
+    {
+      "x": -5.4,
+      "z": -6.2,
+      "rot": 0
+    },
+    {
+      "x": 0,
+      "z": -6.2,
+      "rot": 0
+    },
+    {
+      "x": 5.4,
+      "z": -6.2,
+      "rot": 0
+    },
+    {
+      "x": -5.4,
+      "z": -0.2,
+      "rot": 0
+    },
+    {
+      "x": 0,
+      "z": -0.2,
+      "rot": 0
+    },
+    {
+      "x": 5.4,
+      "z": -0.2,
+      "rot": 0
+    }
+  ],
+  "shelfApproach": 1.35,
+  "customers": {
+    "profiles": [
+      {
+        "id": "adulte",
+        "label": "Adulte",
+        "weight": 28,
+        "scale": 1,
+        "speed": 1,
+        "patience": 1,
+        "extra": 0,
+        "accessories": [
+          "phone",
+          "bag",
+          "list",
+          "none"
+        ]
+      },
+      {
+        "id": "senior",
+        "label": "Senior",
+        "weight": 16,
+        "scale": 0.97,
+        "speed": 0.72,
+        "patience": 1.55,
+        "extra": 0,
+        "accessories": [
+          "cane",
+          "glasses",
+          "list",
+          "bag"
+        ]
+      },
+      {
+        "id": "ado",
+        "label": "Ado",
+        "weight": 16,
+        "scale": 0.98,
+        "speed": 1.12,
+        "patience": 0.82,
+        "extra": 1,
+        "accessories": [
+          "phone",
+          "headphones",
+          "cap",
+          "bag"
+        ]
+      },
+      {
+        "id": "enfant",
+        "label": "Enfant",
+        "weight": 10,
+        "scale": 0.74,
+        "speed": 1.22,
+        "patience": 0.68,
+        "extra": 1,
+        "accessories": [
+          "balloon",
+          "cap",
+          "phone"
+        ]
+      },
+      {
+        "id": "presse",
+        "label": "Pressé",
+        "weight": 15,
+        "scale": 1.01,
+        "speed": 1.42,
+        "patience": 0.55,
+        "extra": -1,
+        "accessories": [
+          "phone",
+          "bag",
+          "list"
+        ]
+      },
+      {
+        "id": "flaneur",
+        "label": "Flâneur",
+        "weight": 15,
+        "scale": 1.02,
+        "speed": 0.82,
+        "patience": 1.28,
+        "extra": 1,
+        "accessories": [
+          "list",
+          "bag",
+          "headphones"
+        ]
+      }
+    ],
+    "firstNames": [
+      "Léa",
+      "Hugo",
+      "Emma",
+      "Nathan",
+      "Chloé",
+      "Louis",
+      "Manon",
+      "Jules",
+      "Camille",
+      "Théo",
+      "Inès",
+      "Lucas",
+      "Sarah",
+      "Adam",
+      "Jade",
+      "Gabriel",
+      "Alice",
+      "Raphaël",
+      "Louise",
+      "Arthur",
+      "Zoé",
+      "Paul",
+      "Nina",
+      "Eliott",
+      "Maya",
+      "Sacha",
+      "Lina",
+      "Noah",
+      "Rose",
+      "Yanis"
+    ]
+  }
+}

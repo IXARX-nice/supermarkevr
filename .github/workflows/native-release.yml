@@ -1,0 +1,194 @@
+# Construction et publication des builds natifs (PC VR Windows + Quest 2/3S/3).
+#
+# Parité obligatoire (AGENTS.md §2 bis) :
+#   - un seul APK Quest (profils de qualité détectés au lancement) pour
+#     Quest 2, Quest 3S et Quest 3 ; même version, même contenu ;
+#   - PC VR Windows + APK Quest partagent la même version et le même protocole ;
+#   - version.json n'est mis à jour qu'après succès des deux builds.
+#
+# Déclenchement : tags `native-vX.Y.Z` (publication) ou manuel (build sans
+# publication). Secrets requis : UNITY_LICENSE (ou UNITY_EMAIL/UNITY_PASSWORD/
+# UNITY_SERIAL), ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS,
+# ANDROID_KEYALIAS_NAME, ANDROID_KEYALIAS_PASS.
+name: Build natif (Windows + Quest)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'native-v*'
+
+permissions:
+  contents: read
+
+env:
+  UNITY_VERSION: 6000.0.85f2
+  UNITY_PROJECT_PATH: native/SupermarcheVR
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/extract-shared.mjs --check
+      - run: node tools/extract-textures.mjs --check
+      - run: node tools/verify-native.mjs
+
+  build-windows:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: native/SupermarcheVR/Library
+          key: unity-library-windows-${{ hashFiles('native/SupermarcheVR/Packages/manifest.json') }}
+          restore-keys: unity-library-windows-
+      - uses: game-ci/unity-builder@v4
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          projectPath: ${{ env.UNITY_PROJECT_PATH }}
+          targetPlatform: StandaloneWindows64
+          versioning: None
+          allowUnsafeCode: false
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+      - name: Empaqueter le build Windows
+        run: |
+          set -e
+          ls -la build/StandaloneWindows64
+          if [ -f "build/StandaloneWindows64/Supermarche VR.exe" ]; then
+            mv "build/StandaloneWindows64/Supermarche VR.exe" "build/StandaloneWindows64/SupermarcheVR.exe"
+          fi
+          (cd build/StandaloneWindows64 && zip -r "../../SupermarcheVR-Windows.zip" .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SupermarcheVR-Windows
+          path: SupermarcheVR-Windows.zip
+          if-no-files-found: error
+
+  build-quest:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: native/SupermarcheVR/Library
+          key: unity-library-android-${{ hashFiles('native/SupermarcheVR/Packages/manifest.json') }}
+          restore-keys: unity-library-android-
+      - uses: game-ci/unity-builder@v4
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          projectPath: ${{ env.UNITY_PROJECT_PATH }}
+          targetPlatform: Android
+          androidExportType: androidPackage
+          androidKeystoreName: user.keystore
+          androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          androidKeyaliasName: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+          androidKeyaliasPass: ${{ secrets.ANDROID_KEYALIAS_PASS }}
+          versioning: None
+          allowUnsafeCode: false
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+      - name: Récupérer l'APK
+        run: |
+          set -e
+          APK=$(find build/Android -maxdepth 2 -name '*.apk' | head -n 1)
+          test -n "$APK"
+          cp "$APK" SupermarcheVR-Quest.apk
+          ls -la SupermarcheVR-Quest.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SupermarcheVR-Quest
+          path: SupermarcheVR-Quest.apk
+          if-no-files-found: error
+
+  build-launcher:
+    needs: validate
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publier le lanceur Windows
+        run: dotnet publish native/windows-launcher/SupermarcheVR.Launcher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o launcher-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SupermarcheVR-Launcher
+          path: launcher-out/SupermarcheVR-Launcher.exe
+          if-no-files-found: error
+
+  publish:
+    needs: [build-windows, build-quest, build-launcher]
+    if: startsWith(github.ref, 'refs/tags/native-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: SupermarcheVR-Windows
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: SupermarcheVR-Quest
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: SupermarcheVR-Launcher
+          path: release-assets
+      - name: Générer version.json
+        run: |
+          set -e
+          VERSION="${GITHUB_REF_NAME#native-v}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          node tools/make-version.mjs "$VERSION" release-assets/SupermarcheVR-Windows.zip release-assets/SupermarcheVR-Quest.apk --tag "$GITHUB_REF_NAME"
+          node tools/verify-native.mjs
+      - name: Publier la version sur main (déclenche GitHub Pages pour version.json)
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add version.json
+          if ! git diff --cached --quiet; then
+            git commit -m "release(native): v${VERSION}"
+            git push origin main
+          fi
+      - name: Créer la release GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Supermarché VR natif v${{ env.VERSION }}
+          body: |
+            Build natif **v${{ env.VERSION }}** (protocole réseau 1 — voir version.json).
+
+            - **PC VR Windows (OpenXR)** : `SupermarcheVR-Windows.zip` (extraire, lancer `SupermarcheVR.exe`).
+            - **Quest 2 / 3S / 3** : `SupermarcheVR-Quest.apk` (même APK, profils de qualité automatiques).
+            - **Lanceur/updater Windows** : `SupermarcheVR-Launcher.exe`.
+            - **version.json** : manifeste de mise à jour (aussi servi sur GitHub Pages).
+
+            Vérifiez les SHA-256 dans `version.json`.
+          files: |
+            release-assets/SupermarcheVR-Windows.zip
+            release-assets/SupermarcheVR-Quest.apk
+            release-assets/SupermarcheVR-Launcher.exe
+            version.json
+          fail_on_unmatched_files: true

@@ -1,0 +1,216 @@
+{
+  "schemaVersion": 1,
+  "source": "web-1.4.1",
+  "recipes": [
+    {
+      "a": "cereales",
+      "b": "lait",
+      "id": "muesli",
+      "name": "Muesli Maison",
+      "short": "MUE",
+      "cost": 5,
+      "price": 11,
+      "color": "#e6b95c",
+      "dark": "#9b6d1e",
+      "product": {
+        "id": "muesli",
+        "name": "Muesli Maison",
+        "short": "MUE",
+        "cost": 5,
+        "price": 11,
+        "color": "#e6b95c",
+        "dark": "#9b6d1e",
+        "house": true
+      }
+    },
+    {
+      "a": "cafe",
+      "b": "lait",
+      "id": "latte",
+      "name": "Café Latte",
+      "short": "LAT",
+      "cost": 6,
+      "price": 13,
+      "color": "#c8a27a",
+      "dark": "#7a5a3a",
+      "product": {
+        "id": "latte",
+        "name": "Café Latte",
+        "short": "LAT",
+        "cost": 6,
+        "price": 13,
+        "color": "#c8a27a",
+        "dark": "#7a5a3a",
+        "house": true
+      }
+    },
+    {
+      "a": "pain",
+      "b": "chocolat",
+      "id": "painchoc",
+      "name": "Pain au chocolat",
+      "short": "PCH",
+      "cost": 3.8,
+      "price": 9,
+      "color": "#8a5a2b",
+      "dark": "#4a2a12",
+      "product": {
+        "id": "painchoc",
+        "name": "Pain au chocolat",
+        "short": "PCH",
+        "cost": 3.8,
+        "price": 9,
+        "color": "#8a5a2b",
+        "dark": "#4a2a12",
+        "house": true
+      }
+    },
+    {
+      "a": "pizza",
+      "b": "jus",
+      "id": "formule",
+      "name": "Formule Étudiante",
+      "short": "FOR",
+      "cost": 5.4,
+      "price": 13.5,
+      "color": "#e07b39",
+      "dark": "#94421a",
+      "product": {
+        "id": "formule",
+        "name": "Formule Étudiante",
+        "short": "FOR",
+        "cost": 5.4,
+        "price": 13.5,
+        "color": "#e07b39",
+        "dark": "#94421a",
+        "house": true
+      }
+    },
+    {
+      "a": "chips",
+      "b": "jus",
+      "id": "apero",
+      "name": "Apéro Mix",
+      "short": "APE",
+      "cost": 4.2,
+      "price": 9.5,
+      "color": "#f08a24",
+      "dark": "#a14e0c",
+      "product": {
+        "id": "apero",
+        "name": "Apéro Mix",
+        "short": "APE",
+        "cost": 4.2,
+        "price": 9.5,
+        "color": "#f08a24",
+        "dark": "#a14e0c",
+        "house": true
+      }
+    },
+    {
+      "a": "savon",
+      "b": "lait",
+      "id": "savondoux",
+      "name": "Savon Doux",
+      "short": "SVD",
+      "cost": 4.2,
+      "price": 9.5,
+      "color": "#9fe0d8",
+      "dark": "#4b9d94",
+      "product": {
+        "id": "savondoux",
+        "name": "Savon Doux",
+        "short": "SVD",
+        "cost": 4.2,
+        "price": 9.5,
+        "color": "#9fe0d8",
+        "dark": "#4b9d94",
+        "house": true
+      }
+    },
+    {
+      "a": "chocolat",
+      "b": "glace",
+      "id": "glacechoc",
+      "name": "Glace Choco",
+      "short": "GLC",
+      "cost": 5.4,
+      "price": 12.5,
+      "color": "#6b4326",
+      "dark": "#3a2112",
+      "product": {
+        "id": "glacechoc",
+        "name": "Glace Choco",
+        "short": "GLC",
+        "cost": 5.4,
+        "price": 12.5,
+        "color": "#6b4326",
+        "dark": "#3a2112",
+        "house": true
+      }
+    },
+    {
+      "a": "cafe",
+      "b": "chocolat",
+      "id": "moka",
+      "name": "Moka Intense",
+      "short": "MOK",
+      "cost": 6.6,
+      "price": 15,
+      "color": "#4a2c1a",
+      "dark": "#24130a",
+      "product": {
+        "id": "moka",
+        "name": "Moka Intense",
+        "short": "MOK",
+        "cost": 6.6,
+        "price": 15,
+        "color": "#4a2c1a",
+        "dark": "#24130a",
+        "house": true
+      }
+    },
+    {
+      "a": "cereales",
+      "b": "chocolat",
+      "id": "barre",
+      "name": "Barre Choco",
+      "short": "BAR",
+      "cost": 5.6,
+      "price": 12.5,
+      "color": "#c98b4b",
+      "dark": "#7a4a1c",
+      "product": {
+        "id": "barre",
+        "name": "Barre Choco",
+        "short": "BAR",
+        "cost": 5.6,
+        "price": 12.5,
+        "color": "#c98b4b",
+        "dark": "#7a4a1c",
+        "house": true
+      }
+    },
+    {
+      "a": "pain",
+      "b": "pizza",
+      "id": "pizzatoast",
+      "name": "Pizza Toast",
+      "short": "PZT",
+      "cost": 4.8,
+      "price": 11,
+      "color": "#d97b3b",
+      "dark": "#8a3a12",
+      "product": {
+        "id": "pizzatoast",
+        "name": "Pizza Toast",
+        "short": "PZT",
+        "cost": 4.8,
+        "price": 11,
+        "color": "#d97b3b",
+        "dark": "#8a3a12",
+        "house": true
+      }
+    }
+  ]
+}
