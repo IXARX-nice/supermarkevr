@@ -10,7 +10,8 @@
 > changement important (fonctionnalité, déploiement, commande).
 
 Dernière mise à jour : 2026-12-16 (branche `main`, web legacy figé **1.4.1**,
-début du portage natif Unity 6 — **socle phase 0**). Voir §12 pour l'historique.
+portage natif Unity 6 — **socle phase 0 compilé et publié en `native-v0.1.0`**,
+OTA Windows + Quest fonctionnelles). Voir §12 pour l'historique.
 
 ---
 
@@ -136,14 +137,35 @@ référence legacy 1.4.1 d'où sont extraites les données initiales.
   `main`). Secrets : `UNITY_LICENSE` (ou `UNITY_EMAIL`/`UNITY_PASSWORD`/
   `UNITY_SERIAL`), `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS`,
   `ANDROID_KEYALIAS_NAME`, `ANDROID_KEYALIAS_PASS`.
-- **Statut réel** : l'environnement de l'agent n'a **pas Unity** (le SDK .NET 8
-  a été installé dans `/tmp/opencode` pour valider le lanceur). Le socle a été
-  validé par `node tools/verify-native.mjs` (contrats JSON/C#, équilibre
-  syntaxique, manifeste) et une **compilation à blanc C# avec stubs** Unity/UGS
-  (0 erreur), mais **pas encore compilé dans Unity**.
-  Première action sur une machine équipée : ouvrir `native/SupermarcheVR` dans
-  Unity 6.0 LTS, lier le projet UGS (Authentication anonyme + Lobby + Relay),
-  puis build Windows/APK. Détails : `native/README.md`.
+- **Statut réel (2026-12-16)** : Unity 6 LTS **6000.0.85f2** est installé
+  localement (modules `windows-mono` et `android` : OpenJDK, SDK, NDK, CMake).
+  Les builds réels ont réussi en batch :
+  `BuildTools.BuildWindows` → `SupermarcheVR.exe` (Mono, ~1 min 20 s) et
+  `BuildTools.BuildQuest` → `SupermarcheVR-Quest.apk` (IL2CPP ARM64, ~15 min,
+  signé avec le keystore local `~/.local/share/supermarchevr/user.keystore`,
+  alias/mot de passe `supermarchevr` — **à conserver et à fournir en secrets
+  CI**, ne jamais committer).
+  L'APK embarque `QuestOta.aar` (manifeste fusionné vérifié :
+  `REQUEST_INSTALL_PACKAGES`, provider `com.ixarx.supermarchevr.OtaFileProvider`,
+  `classes.dex` avec `QuestOta`/`OtaFileProvider`, lib `arm64-v8a`).
+- **Release `native-v0.1.0`** publiée sur GitHub avec
+  `SupermarcheVR-Windows.zip`, `SupermarcheVR-Quest.apk`,
+  `SupermarcheVR-Launcher.exe` et `version.json` (SHA-256 + tailles, servi
+  aussi par GitHub Pages). OTA Windows testée de bout en bout ; OTA Quest
+  implémentée (`QuestOta.cs` télécharge l'APK, vérifie SHA-256 puis ouvre
+  l'installateur Android via `OtaFileProvider`, confirmation utilisateur
+  obligatoire).
+- **Reste à faire** : lier le projet UGS (Authentication anonyme + Lobby +
+  Relay) pour le multijoueur en ligne ; activer le loader OpenXR dans XR
+  Plug-in Management (Android + Windows) et développer le gameplay XR
+  (phase 1) ; tester sur Quest/PC VR réel. Détails : `native/README.md`.
+- **Build local** : voir `native/README.md` (commandes `Unity -batchmode
+  -executeMethod SupermarcheVR.EditorTools.BuildTools.BuildWindows|BuildQuest`,
+  variables `SUPERMARCHEVR_VERSION`, `SUPERMARCHEVR_BUILD_DIR`,
+  `ANDROID_KEYSTORE_PATH`/`ANDROID_KEYSTORE_NAME`, `ANDROID_KEYSTORE_PASS`,
+  `ANDROID_KEYALIAS_NAME`, `ANDROID_KEYALIAS_PASS`). `BuildTools` initialise
+  les réglages OpenXR par réflexion avant build (sinon Unity échoue au premier
+  build batch avec « OpenXR Settings found in project but not yet loaded »).
 - **Pièges** : ne pas committer `Library/`, `*.keystore`, `*.apk` ; après
   édition de `/shared`, lancer `extract-shared.mjs --sync` ; ne pas modifier
   le web pour le natif.
@@ -631,7 +653,7 @@ Fait et vérifié (navigateur, bundle déployé, sans erreur console) :
   - fusion de géométries : ~448 draw calls à la porte (contre ~527 avant),
     voitures/décor intacts (captures) ;
   - fin de journée puis `nextDay()` rejoués avec la nouvelle boucle OK.
-- **Portage natif — socle phase 0 (2026-12-16, non compilé dans Unity ici)** :
+- **Portage natif — socle phase 0 (2026-12-16, compilé dans Unity 6 + release `native-v0.1.0`)** :
   - `/shared/*.json` extraits de `src/config.js` (10 produits, 10 recettes,
     15 meubles, 50 réglages) + 6 textures photo `.jpg` dans
     `native/SupermarcheVR/Assets/Art/Textures/Photo/` (Poly Haven CC0) ;

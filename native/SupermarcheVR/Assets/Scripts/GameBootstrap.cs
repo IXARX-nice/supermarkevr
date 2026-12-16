@@ -24,6 +24,9 @@ namespace SupermarcheVR
         private string joinInput = "";
         private string settingsStatus = "";
         private bool ready;
+        private bool isDownloadingUpdate;
+        private float updateDownloadProgress;
+        private string updateDownloadStatus = "";
         private float autosaveTimer;
         private GUIStyle wrapStyle;
 
@@ -120,6 +123,24 @@ namespace SupermarcheVR
                 saveStatus = "Sauvegardé (jour " + saveData.day + ", " + saveData.money.ToString("0.00") + " $).";
             else
                 saveStatus = error;
+        }
+
+        private void StartQuestUpdate(VersionAsset asset)
+        {
+            if (isDownloadingUpdate || asset == null || string.IsNullOrEmpty(asset.url)) return;
+            isDownloadingUpdate = true;
+            updateDownloadProgress = 0f;
+            updateDownloadStatus = "Préparation du téléchargement…";
+            StartCoroutine(QuestOta.DownloadAndInstallRoutine(
+                asset.url,
+                asset.sha256,
+                progress => updateDownloadProgress = progress,
+                status => updateDownloadStatus = status,
+                (ok, message) =>
+                {
+                    isDownloadingUpdate = false;
+                    updateDownloadStatus = message;
+                }));
         }
 
         private async void HostClicked()
@@ -226,6 +247,35 @@ namespace SupermarcheVR
                 updateText = "À jour : v" + updateResult.currentVersion + " (dernière : v" + updateResult.remoteVersion + ").";
             }
             GUILayout.Label(updateText, wrapStyle);
+
+            if (updateResult != null && updateResult.succeeded && updateResult.updateAvailable)
+            {
+                var asset = updateResult.PlatformAsset;
+                if (Application.platform == RuntimePlatform.Android)
+                {
+                    bool canDownload = asset != null && !string.IsNullOrEmpty(asset.url) && !isDownloadingUpdate;
+                    GUI.enabled = canDownload;
+                    if (GUILayout.Button(isDownloadingUpdate
+                        ? "Téléchargement en cours… " + Mathf.RoundToInt(updateDownloadProgress * 100f) + " %"
+                        : "Télécharger et installer la mise à jour"))
+                    {
+                        StartQuestUpdate(asset);
+                    }
+                    GUI.enabled = true;
+                    if (asset == null || string.IsNullOrEmpty(asset.url))
+                        GUILayout.Label("Aucun APK publié pour cette version.", wrapStyle);
+                    if (!string.IsNullOrEmpty(updateDownloadStatus))
+                        GUILayout.Label(updateDownloadStatus, wrapStyle);
+                }
+                else
+                {
+                    GUILayout.Label("Relancez le lanceur Supermarché VR pour installer la mise à jour automatiquement.", wrapStyle);
+                    if (GUILayout.Button("Ouvrir la page des releases"))
+                    {
+                        Application.OpenURL("https://github.com/IXARX-nice/supermarkevr/releases/latest");
+                    }
+                }
+            }
 
             GUILayout.Space(8f);
             GUILayout.Label("MULTIJOUEUR (UGS Lobby + Relay + Netcode)", GUI.skin.box);

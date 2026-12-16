@@ -12,6 +12,7 @@ native/SupermarcheVR/[Bb]uild/
 native/SupermarcheVR/[Bb]uilds/
 native/SupermarcheVR/[Ll]ogs/
 native/SupermarcheVR/[Uu]ser[Ss]ettings/
+native/SupermarcheVR/.utmp/
 native/SupermarcheVR/MemoryCaptures/
 native/SupermarcheVR/*.csproj
 native/SupermarcheVR/*.sln

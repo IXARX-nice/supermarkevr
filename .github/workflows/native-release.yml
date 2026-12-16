@@ -7,9 +7,12 @@
 #   - version.json n'est mis à jour qu'après succès des deux builds.
 #
 # Déclenchement : tags `native-vX.Y.Z` (publication) ou manuel (build sans
-# publication). Secrets requis : UNITY_LICENSE (ou UNITY_EMAIL/UNITY_PASSWORD/
-# UNITY_SERIAL), ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS,
-# ANDROID_KEYALIAS_NAME, ANDROID_KEYALIAS_PASS.
+# publication). Sans secrets Unity/Android, le workflow s'arrête proprement
+# après la validation (préflight) : les releases peuvent aussi être publiées
+# localement avec le même format.
+# Secrets requis : UNITY_LICENSE (ou UNITY_EMAIL/UNITY_PASSWORD/UNITY_SERIAL),
+# ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, ANDROID_KEYALIAS_NAME,
+# ANDROID_KEYALIAS_PASS.
 name: Build natif (Windows + Quest)
 
 on:
@@ -37,9 +40,38 @@ jobs:
       - run: node tools/extract-textures.mjs --check
       - run: node tools/verify-native.mjs
 
-  build-windows:
-    needs: validate
+  preflight:
     runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - id: check
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          VERSION="0.1.0"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#native-v}"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if { [ -n "$UNITY_LICENSE" ] || [ -n "$UNITY_EMAIL" ] || [ -n "$UNITY_SERIAL" ]; } && [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Secrets Unity/Android absents : builds CI ignorés (publication locale possible)."
+          fi
+
+  build-windows:
+    needs: [validate, preflight]
+    if: needs.preflight.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    env:
+      SUPERMARCHEVR_VERSION: ${{ needs.preflight.outputs.version }}
+      SUPERMARCHEVR_BUILD_DIR: ${{ github.workspace }}/build
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -52,6 +84,7 @@ jobs:
           unityVersion: ${{ env.UNITY_VERSION }}
           projectPath: ${{ env.UNITY_PROJECT_PATH }}
           targetPlatform: StandaloneWindows64
+          buildMethod: SupermarcheVR.EditorTools.BuildTools.BuildWindows
           versioning: None
           allowUnsafeCode: false
         env:
@@ -62,11 +95,9 @@ jobs:
       - name: Empaqueter le build Windows
         run: |
           set -e
-          ls -la build/StandaloneWindows64
-          if [ -f "build/StandaloneWindows64/Supermarche VR.exe" ]; then
-            mv "build/StandaloneWindows64/Supermarche VR.exe" "build/StandaloneWindows64/SupermarcheVR.exe"
-          fi
-          (cd build/StandaloneWindows64 && zip -r "../../SupermarcheVR-Windows.zip" .)
+          ls -la build/windows
+          test -f "build/windows/SupermarcheVR.exe"
+          (cd build/windows && zip -r "../../SupermarcheVR-Windows.zip" .)
       - uses: actions/upload-artifact@v4
         with:
           name: SupermarcheVR-Windows
@@ -74,8 +105,12 @@ jobs:
           if-no-files-found: error
 
   build-quest:
-    needs: validate
+    needs: [validate, preflight]
+    if: needs.preflight.outputs.ready == 'true'
     runs-on: ubuntu-latest
+    env:
+      SUPERMARCHEVR_VERSION: ${{ needs.preflight.outputs.version }}
+      SUPERMARCHEVR_BUILD_DIR: ${{ github.workspace }}/build
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -88,6 +123,7 @@ jobs:
           unityVersion: ${{ env.UNITY_VERSION }}
           projectPath: ${{ env.UNITY_PROJECT_PATH }}
           targetPlatform: Android
+          buildMethod: SupermarcheVR.EditorTools.BuildTools.BuildQuest
           androidExportType: androidPackage
           androidKeystoreName: user.keystore
           androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -104,18 +140,17 @@ jobs:
       - name: Récupérer l'APK
         run: |
           set -e
-          APK=$(find build/Android -maxdepth 2 -name '*.apk' | head -n 1)
-          test -n "$APK"
-          cp "$APK" SupermarcheVR-Quest.apk
-          ls -la SupermarcheVR-Quest.apk
+          test -f build/quest/SupermarcheVR-Quest.apk
+          ls -la build/quest/SupermarcheVR-Quest.apk
       - uses: actions/upload-artifact@v4
         with:
           name: SupermarcheVR-Quest
-          path: SupermarcheVR-Quest.apk
+          path: build/quest/SupermarcheVR-Quest.apk
           if-no-files-found: error
 
   build-launcher:
-    needs: validate
+    needs: [validate, preflight]
+    if: needs.preflight.outputs.ready == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -180,8 +215,8 @@ jobs:
           body: |
             Build natif **v${{ env.VERSION }}** (protocole réseau 1 — voir version.json).
 
-            - **PC VR Windows (OpenXR)** : `SupermarcheVR-Windows.zip` (extraire, lancer `SupermarcheVR.exe`).
-            - **Quest 2 / 3S / 3** : `SupermarcheVR-Quest.apk` (même APK, profils de qualité automatiques).
+            - **PC VR Windows (OpenXR)** : `SupermarcheVR-Windows.zip` (extraire) ou lancez `SupermarcheVR-Launcher.exe` pour installation + mises à jour automatiques.
+            - **Quest 2 / 3S / 3** : `SupermarcheVR-Quest.apk` (même APK, profils de qualité automatiques ; mise à jour OTA intégrée).
             - **Lanceur/updater Windows** : `SupermarcheVR-Launcher.exe`.
             - **version.json** : manifeste de mise à jour (aussi servi sur GitHub Pages).
 

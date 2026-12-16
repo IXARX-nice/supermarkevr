@@ -5,12 +5,15 @@ ligne sur GitHub Pages). Ce dossier contient le **socle phase 0** :
 données partagées, sauvegarde, réglages locaux, vérification de version,
 multijoueur UGS (Lobby + Relay + Netcode), lanceur Windows et CI.
 
-> ⚠️ **État de compilation** : l'environnement de développement de l'agent
-> n'a pas Unity installé. Les scripts C# ont été relus et vérifiés par
-> `tools/verify-native.mjs` (contrats JSON, équilibre syntaxique, manifeste)
-> et une compilation à blanc C# avec stubs Unity/UGS (0 erreur), mais **la
-> première compilation réelle se fait dans Unity** (ou en CI GameCI). C'est
-> le premier point à exécuter sur une machine avec Unity.
+> ✅ **État de compilation (2026-12-16)** : les builds natifs ont été compilés
+> en local avec **Unity 6 LTS 6000.0.85f2** (PC Windows Mono + Android IL2CPP
+> ARM64) et publiés dans la release GitHub **`native-v0.1.0`** :
+> `SupermarcheVR-Windows.zip`, `SupermarcheVR-Quest.apk` (APK unique Quest
+> 2/3S/3), `SupermarcheVR-Launcher.exe` et `version.json`.
+> La mise à jour **OTA Windows** (lanceur) et **OTA Quest** (téléchargement APK
+> + vérification SHA-256 + installateur Android) sont opérationnelles.
+> Il reste à lier le projet UGS (Auth anonyme + Lobby + Relay) pour le
+> multijoueur en ligne et à implémenter le gameplay XR (phase 1).
 
 ## Structure
 
@@ -24,11 +27,17 @@ version.json                   manifeste de MAJ (servi par GitHub Pages)
 native/SupermarcheVR/          projet Unity 6
   Assets/
     Art/Textures/Photo/        floor/wall/wood/brick/sidewalk/road .jpg
-    Scripts/Core/              SharedData, SaveSystem, LocalSettings, UpdateChecker, InviteCode
+    Scripts/Core/              SharedData, SaveSystem, LocalSettings, UpdateChecker, InviteCode, QuestOta
     Scripts/Net/               MultiplayerManager (UGS Auth + Lobby + Relay + Netcode)
-    Scripts/GameBootstrap.cs   point d'entrée scène Main (phase 0)
+    Scripts/GameBootstrap.cs   point d'entrée scène Main (phase 0 + OTA)
     Editor/ProjectSetup.cs     crée Main.unity + Build Settings + sync /shared
+    Editor/BuildTools.cs       builds batch Windows / Quest (+ keystore Android)
+    Plugins/Android/QuestOta.aar  plugin OTA Quest (provider + permission install)
+    Scenes/Main.unity          scène principale générée
     StreamingAssets/shared/    copie synchronisée de /shared
+  ProjectSettings/             réglages Unity versionnés (sans chemin ni secret)
+  ../android-plugin/           sources Java du plugin QuestOta.aar
+tools/build-android-plugin.sh  reconstruit QuestOta.aar (OpenJDK + android.jar)
   Packages/manifest.json       OpenXR, XR Interaction Toolkit, Netcode 2.14, UGS, Input System
   ProjectSettings/ProjectVersion.txt   Unity 6000.0.85f2 (LTS)
 native/windows-launcher/       bootstrapper/updater Windows (C# .NET 8)
@@ -60,7 +69,42 @@ native/windows-launcher/       bootstrapper/updater Windows (C# .NET 8)
    Ne jamais committer le `.keystore` ni les mots de passe (déjà exclus par
    `.gitignore`). En CI, les fournir en secrets GitHub (voir ci-dessous).
 
-## Ouvrir et compiler le projet
+## Compiler en ligne de commande (local)
+
+Le module Unity **Windows Build Support (Mono)** et **Android Build Support**
+(OpenJDK, SDK, NDK, CMake) doivent être installés pour `6000.0.85f2`.
+
+```bash
+# Build PC VR Windows (Mono) -> /tmp/opencode/build/windows/SupermarcheVR.exe
+SUPERMARCHEVR_VERSION=0.1.0 SUPERMARCHEVR_BUILD_DIR=/tmp/opencode/build \
+  ~/Unity/Hub/Editor/6000.0.85f2/Editor/Unity -batchmode -nographics -quit \
+  -projectPath native/SupermarcheVR \
+  -executeMethod SupermarcheVR.EditorTools.BuildTools.BuildWindows
+
+# Build APK Quest unique (IL2CPP ARM64, keystore local)
+SUPERMARCHEVR_VERSION=0.1.0 SUPERMARCHEVR_BUILD_DIR=/tmp/opencode/build \
+  ANDROID_KEYSTORE_PATH="$HOME/.local/share/supermarchevr/user.keystore" \
+  ANDROID_KEYSTORE_PASS=supermarchevr \
+  ANDROID_KEYALIAS_NAME=supermarchevr ANDROID_KEYALIAS_PASS=supermarchevr \
+  ~/Unity/Hub/Editor/6000.0.85f2/Editor/Unity -batchmode -nographics -quit \
+  -projectPath native/SupermarcheVR \
+  -executeMethod SupermarcheVR.EditorTools.BuildTools.BuildQuest
+```
+
+- `BuildTools` inclut un `PrepareProject` (scène Main, Build Settings, réglages
+  OpenXR, PlayerSettings) et `BuildAll`. Il accepte aussi
+  `ANDROID_KEYSTORE_NAME` (nom relatif au projet, convention GameCI) en plus de
+  `ANDROID_KEYSTORE_PATH`.
+- Le premier import Unity génère `Library/` et les `.meta` (versionnés) ; ne
+  jamais committer `Library/`, `.utmp/`, `Logs/`.
+- Après un build Windows : zipper le contenu de `build/windows/` (sans
+  `*_BurstDebugInformation_DoNotShip`) en `SupermarcheVR-Windows.zip`.
+- Reconstruire le plugin OTA après modification du Java :
+  `./tools/build-android-plugin.sh`.
+- Manifeste de release :
+  `node tools/make-version.mjs 0.1.0 build/SupermarcheVR-Windows.zip build/SupermarcheVR-Quest.apk --tag native-v0.1.0`.
+
+## Ouvrir et compiler le projet (éditeur)
 
 1. Unity Hub → **Add** → choisir `native/SupermarcheVR`.
 2. Au premier import, Unity résout les packages et le script
@@ -109,7 +153,10 @@ Si tu modifies `/shared/*.json` (équilibrage), relance
 - **`native-validate.yml`** tourne à chaque push touchant `shared/`, `native/`,
   `tools/` ou `version.json`. Aucun secret requis.
 - **`native-release.yml`** se lance sur un tag `native-vX.Y.Z` (ou
-  manuellement pour builder sans publier). Secrets GitHub nécessaires :
+  manuellement pour builder sans publier). Un job **preflight** vérifie la
+  présence des secrets Unity/Android : s'ils manquent, les builds CI sont
+  ignorés proprement (notice) et la publication se fait localement comme pour
+  `native-v0.1.0`. Secrets GitHub nécessaires pour la CI complète :
   | Secret | Rôle |
   |---|---|
   | `UNITY_LICENSE` | licence Unity (Personal/Pro, `.ulf` encodé) |
@@ -146,10 +193,16 @@ dotnet publish native/windows-launcher/SupermarcheVR.Launcher.csproj -c Release 
 ```
 Variable `SUPERMARCHEVR_VERSION_URL` pour tester avec un autre manifeste.
 
-Côté Quest, la vérification de version est déjà dans `UpdateChecker.cs` ;
-le téléchargement de l'APK + ouverture de `PackageInstaller` (confirmation
-Android obligatoire) est prévu en phase 5. En attendant : réinstaller l'APK
-du release GitHub ou utiliser Obtainium sur les releases du dépôt.
+Côté **Quest**, l'OTA est intégré dans `QuestOta.cs` + `QuestOta.aar` :
+`UpdateChecker` lit `native.assets.quest` dans `version.json`, l'application
+télécharge l'APK dans `persistentDataPath/update.apk`, vérifie le SHA-256 puis
+ouvre l'installateur Android via `OtaFileProvider`
+(`REQUEST_INSTALL_PACKAGES`). L'utilisateur confirme l'installation dans la
+fenêtre Android (règle imposée par Android/Quest). À la première mise à jour,
+autoriser « Installer des applications inconnues » pour Supermarché VR dans
+les réglages Quest. En cas d'échec, réinstaller l'APK du release GitHub
+(le keystore de signature est conservé : toutes les mises à jour doivent être
+signées avec le même `user.keystore`).
 
 ## Multijoueur (plug and play, zéro serveur à héberger)
 
@@ -190,16 +243,25 @@ Fait :
 - `MultiplayerManager` UGS Auth anonyme + Lobby privé + Relay DTLS + Netcode
   (hôte/invité, heartbeat salon, nettoyage en cas d'échec) ;
 - `GameBootstrap` phase 0 (environnement minimal, panneau diagnostic IMGUI) ;
-- projet Unity + manifeste packages + `ProjectSetup.cs` ;
-- lanceur/updater Windows + workflows CI validation/build/release ;
+- projet Unity + manifeste packages + `ProjectSetup.cs` + `BuildTools.cs` ;
+- **builds réels validés le 2026-12-16** : Windows Mono (`SupermarcheVR.exe`)
+  et Quest Android IL2CPP ARM64 (`SupermarcheVR-Quest.apk` signé, manifeste
+  vérifié : `REQUEST_INSTALL_PACKAGES` + `OtaFileProvider` + ARM64) ;
+- **OTA Quest** (`QuestOta.cs` + `QuestOta.aar`) et **OTA Windows** (lanceur
+  testé de bout en bout : téléchargement, SHA-256, extraction versionnée,
+  `current.txt`) ;
+- release **`native-v0.1.0`** publiée (zip Windows, APK Quest, lanceur,
+  `version.json` avec SHA-256) ;
+- workflows CI validation/build/release (preflight sans secrets) ;
 - `version.json` et déploiement Pages du manifeste.
 
 Reste (phases suivantes) :
 - **Phase 1** : rig XR OpenXR + Gorilla Tag, vertical slice jouable (rayon,
-  grab/throw, caisse, client), réglages XR/Android automatisés, URP.
+  grab/throw, caisse, client), réglages XR/Android automatisés (loader OpenXR
+  actif dans XR Plug-in Management), URP.
 - **Phase 2/3** : synchro hôte autoritaire (joueurs, clients, stock, argent,
   objets), UI VR (clavier virtuel, HUD, menus).
 - **Phase 4** : magasin complet, ville, ciel, portique, voleurs, labo, audio.
-- **Phase 5** : mise à jour APK in-app (`PackageInstaller`), export/import UI,
-  deep link PC `supermarchevr://join/CODE`.
+- **Phase 5** : export/import UI, deep link PC `supermarchevr://join/CODE`
+  (OTA APK déjà en place).
 - **Phase 6** : polish, profils qualité Quest 2 vs Quest 3/3S, tests casque.

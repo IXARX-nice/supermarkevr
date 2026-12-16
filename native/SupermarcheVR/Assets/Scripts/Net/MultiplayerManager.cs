@@ -337,7 +337,10 @@ namespace SupermarcheVR
             if (transport == null)
                 transport = networkManager.gameObject.AddComponent<UnityTransport>();
 
+            if (networkManager.NetworkConfig == null)
+                networkManager.NetworkConfig = new NetworkConfig();
             networkManager.NetworkConfig.NetworkTransport = transport;
+            networkManager.NetworkConfig.EnableSceneManagement = false;
 
             if (!eventsBound)
             {
